@@ -51,3 +51,7 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("cz.adaptech.tesseract4android:tesseract4android:4.8.0")
+}

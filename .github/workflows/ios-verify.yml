@@ -65,6 +65,7 @@ jobs:
           sleep 60
           kill -0 "$APP_PID"
           xcrun simctl io "$DEVICE_ID" screenshot ipad-simulator.png
+          flutter test integration_test/offline_ocr_test.dart -d "$DEVICE_ID"
       - name: Save iPad screenshot
         if: always()
         uses: actions/upload-artifact@v4

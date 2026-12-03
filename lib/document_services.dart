@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:apple_vision_document_scanner/apple_vision_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as image_lib;
@@ -13,8 +13,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tesseract_ocr/ocr_engine_config.dart';
-import 'package:tesseract_ocr/tesseract_ocr.dart';
 import 'package:uuid/uuid.dart';
 
 import 'document_record.dart';
@@ -73,17 +71,16 @@ class ScannerService {
 }
 
 class OcrService {
+  static const _channel = MethodChannel('com.tamad.tamad/ocr');
+
   Future<String> recognize(List<String> pages) async {
     final output = StringBuffer();
-    final config = OCRConfig(
-      engine: Platform.isIOS ? OCREngine.vision : OCREngine.tesseract,
-      language: 'eng',
-    );
     for (var index = 0; index < pages.length; index++) {
-      final recognized = await TesseractOcr.extractText(
-        pages[index],
-        config: config,
-      );
+      final recognized =
+          await _channel.invokeMethod<String>('recognize', {
+            'imagePath': pages[index],
+          }) ??
+          '';
       if (recognized.trim().isNotEmpty) {
         if (output.isNotEmpty) output.writeln('\n— Page ${index + 1} —\n');
         output.write(recognized.trim());

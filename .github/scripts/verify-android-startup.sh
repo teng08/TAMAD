@@ -20,3 +20,8 @@ if grep -E 'Unhandled Exception|E/flutter|FATAL EXCEPTION' app-process.log; then
 fi
 
 echo "TAMAD remained running after launch (PID $app_pid)."
+
+# A debug integration test exercises the native OCR bridge with no device network.
+adb shell svc wifi disable
+adb shell svc data disable
+flutter test integration_test/offline_ocr_test.dart -d emulator-5554
