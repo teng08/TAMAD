@@ -9,14 +9,14 @@ The long-form CamScanner-equivalent specification is a phased target, not a desc
 - Automated tests cover migration, reopening the SQLite library, title/tag/OCR search updates, removal from search after deletion, and Library search UI behavior.
 - The working branch replaces Android's downloadable Google Play services scanner with bundled CameraX capture for multi-page photos. Automatic edge detection and perspective correction are not yet restored in that offline path; users can crop pages manually.
 - The working branch replaces ML Kit OCR with bundled English Tesseract data on Android and Apple Vision on iOS. OCR quality and runtime behavior still need real-device verification.
-- Android release compilation and APK signature/package checks passed locally with Flutter 3.47.9. Both platform source-build workflows are set to Flutter 3.50.1 for the review gate.
+- Android release compilation and APK signature/package checks passed locally with Flutter 3.47.9. Flutter 3.50.1 source-build workflows passed on both platforms at commit `a5a5eb6`, including Android emulator and iPad simulator install, launch, and offline OCR image tests. See the [verification report](verification-foundation-a5a5eb6.md).
 
 ## Work required before phase 1 is complete
 
 - Feature-first extraction of the current app without changing document behavior.
 - Persisted, non-destructive per-page edits and a migration for images already edited by older TAMAD versions.
 - A shared native image-processing core with verified Android and iOS FFI bindings. No OpenCV bridge is present yet.
-- Successful Android and iOS source-build CI runs on the same commit.
+- A stable private Android release signing key and new version code; current preview builds use machine-specific debug certificates.
 
 The later camera, editor, PDF tools, OCR expansion, conversion, security, and distribution phases in the specification have not been implemented. In particular, the current app does not have real-time edge overlays, book dewarping, searchable OCR PDF layers, Office conversion, or a signed iOS install. Cloud sync and server share links have been removed from the plan under the zero-cost, offline-only requirement. Apple signing and a distribution account are still needed for a public iPhone/iPad download.
 

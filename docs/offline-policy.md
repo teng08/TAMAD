@@ -9,7 +9,7 @@ This policy describes the target design. **The current published v1.2.6 app is n
 | Current component | Required local design | Current status |
 | --- | --- | --- |
 | Android Google Play services document scanner | Bundled CameraX capture and OpenCV processing, with no runtime model download | CameraX capture implemented in the foundation branch; OpenCV automatic crop pending |
-| ML Kit text recognition | Bundled open-source OCR on Android and Apple Vision on iOS, with no telemetry SDK | Tesseract English model and Apple Vision adapter implemented in the working branch; device checks pending |
+| ML Kit text recognition | Bundled open-source OCR on Android and Apple Vision on iOS, with no telemetry SDK | Tesseract English model and Apple Vision adapter passed emulator/simulator OCR checks; physical devices pending |
 | Document metadata | Drift/SQLite and FTS5 in private local storage | Implemented in the foundation branch; release pending |
 | PDF and image output | Generated on-device and exported through the OS file/share controls | Basic PDF and sharing implemented; broader exports pending |
 | Cloud sync and server share links | Excluded entirely | No such feature or service is configured |
