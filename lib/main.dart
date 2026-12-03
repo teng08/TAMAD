@@ -7,6 +7,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'crop_page_screen.dart';
+import 'offline_camera_screen.dart';
 import 'document_record.dart';
 import 'document_services.dart';
 import 'document_state.dart';
@@ -80,9 +81,21 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (_scanning) return;
     setState(() => _scanning = true);
     try {
-      final document = await ref
-          .read(documentsProvider.notifier)
-          .scan(pageLimit: pageLimit, name: name);
+      final controller = ref.read(documentsProvider.notifier);
+      DocumentRecord? document;
+      if (Platform.isAndroid) {
+        final images = await Navigator.of(context).push<List<String>>(
+          MaterialPageRoute(
+            builder: (_) => OfflineCameraScreen(pageLimit: pageLimit),
+          ),
+        );
+        if (!mounted) return;
+        if (images != null && images.isNotEmpty) {
+          document = await controller.importCaptured(images, name: name);
+        }
+      } else {
+        document = await controller.scan(pageLimit: pageLimit, name: name);
+      }
       if (!mounted) return;
       if (document == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -377,18 +390,22 @@ class _ScanCard extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Automatic edges and perspective crop, with multi-page PDF export.',
+              Text(
+                Platform.isAndroid
+                    ? 'Capture pages offline, adjust the crop, and make a multi-page PDF.'
+                    : 'Automatic edges and perspective crop, with multi-page PDF export.',
               ),
               const SizedBox(height: 18),
-              const Wrap(
+              Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Chip(label: Text('Auto crop')),
-                  Chip(label: Text('Batch')),
-                  Chip(label: Text('Filters')),
-                  Chip(label: Text('PDF')),
+                  if (Platform.isIOS) const Chip(label: Text('Auto crop')),
+                  if (Platform.isAndroid)
+                    const Chip(label: Text('Manual crop')),
+                  const Chip(label: Text('Batch')),
+                  const Chip(label: Text('Filters')),
+                  const Chip(label: Text('PDF')),
                 ],
               ),
               const SizedBox(height: 14),
@@ -989,13 +1006,13 @@ class SettingsScreen extends StatelessWidget {
           ),
           const _InfoRow(
             icon: Icons.cloud_off_rounded,
-            title: 'No account or ads',
-            subtitle: 'TAMAD has no sign-in, ads, subscription, analytics, or watermark.',
+            title: 'No TAMAD account or ads',
+            subtitle: 'TAMAD has no sign-in, ads, subscription, or watermark.',
           ),
           const _InfoRow(
             icon: Icons.info_outline_rounded,
             title: 'Scanner model',
-            subtitle: 'Android scanning uses Google Play services; iPhone scanning uses Apple VisionKit. OCR runs on-device.',
+            subtitle: 'Android capture uses the bundled camera; iOS uses Apple VisionKit. ML Kit OCR runs on-device but its SDK may send usage metrics.',
           ),
           const SizedBox(height: 18),
           const Center(child: Text('TAMAD 1.2.6 (9)')),

@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:apple_vision_document_scanner/apple_vision_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:image_picker/image_picker.dart';
@@ -60,25 +59,7 @@ class ScannerService {
       }
       return images.map((file) => file.path).toList();
     }
-    if (!Platform.isAndroid) {
-      throw UnsupportedError(
-        'Document scanning is available on Android and iOS.',
-      );
-    }
-    final scanner = DocumentScanner(
-      options: DocumentScannerOptions(
-        documentFormats: const {DocumentFormat.jpeg},
-        pageLimit: pageLimit,
-        mode: ScannerMode.full,
-        isGalleryImport: true,
-      ),
-    );
-    try {
-      final result = await scanner.scanDocument();
-      return result.images ?? const [];
-    } finally {
-      await scanner.close();
-    }
+    throw UnsupportedError('Use the bundled camera screen on Android.');
   }
 
   Future<List<String>> importFromGallery({int pageLimit = 30}) async {

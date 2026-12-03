@@ -36,6 +36,8 @@ The iOS project includes the TAMAD home-screen icon and supports iPhone and iPad
 
 The Android scanner UI and model are provided by Google Play services and may need a one-time module download. iOS uses the native VisionKit document camera and requires a real iPhone or iPad for camera scanning. Imported PDFs retain their original pages; page editing and OCR are available for image scans and imported images. Applying a filter saves one extra local copy of that page so Original color can restore it. Merge/split, signatures, annotation, password protection, recycle bin, QR scanning, and searchable PDF text layers are visibly marked as future work rather than shipped as non-working buttons.
 
+**Offline-only requirement:** The published v1.2.6 Android scanner does not yet work offline from first install, and the ML Kit OCR SDK may send usage metrics. The [offline policy](docs/offline-policy.md) records the replacements required before TAMAD can be described as fully offline and tracker-free. TAMAD has no billing, in-app purchases, ads, or paid API integration.
+
 ## Build
 
 Use Flutter 3.47.9 or newer, JDK 17, and Android SDK 36:
