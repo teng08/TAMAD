@@ -54,9 +54,20 @@ jobs:
             adb logcat -c
             adb shell am start -n com.tamad.tamad/.MainActivity
             sleep 15
-            APP_PID=$(adb shell pidof com.tamad.tamad | tr -d '\r')
-            test -n "$APP_PID"
-            adb logcat -d --pid="$APP_PID" > app-startup.log
+            adb logcat -d > app-startup.log
+            APP_PID=$(adb shell pidof com.tamad.tamad | tr -d '\r' || true)
+            if [ -z "$APP_PID" ]; then
+              echo 'TAMAD exited during startup. Recent Android logs:'
+              tail -n 250 app-startup.log
+              exit 1
+            fi
             if grep -E 'Unhandled Exception|E/flutter|FATAL EXCEPTION' app-startup.log; then
               exit 1
             fi
+      - name: Save Android startup log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-startup-log
+          path: app-startup.log
+          if-no-files-found: ignore
