@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+curl --fail --location --retry 3 \
+  https://github.com/teng08/TAMAD/releases/download/v1.2.6/TAMAD-v1.2.6-android.apk \
+  --output /tmp/TAMAD-v1.2.6-android.apk
+adb install -r /tmp/TAMAD-v1.2.6-android.apk
 adb install -r build/app/outputs/flutter-apk/app-release.apk
+expected_version_code=$(awk -F '+' '/^version:/ {print $2}' pubspec.yaml)
+adb shell dumpsys package com.tamad.tamad | grep -F "versionCode=$expected_version_code"
 adb logcat -c
 adb shell am start -n com.tamad.tamad/.MainActivity
 sleep 15
