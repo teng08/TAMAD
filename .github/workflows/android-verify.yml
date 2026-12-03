@@ -25,6 +25,12 @@ jobs:
           flutter-version: 3.50.1
       - name: Resolve packages
         run: flutter pub get
+      - name: Check offline dependencies
+        run: |
+          if grep -E '^[[:space:]]+(firebase_[[:alnum:]_]*|google_mlkit_[[:alnum:]_]*|in_app_purchase|google_mobile_ads|sentry_flutter|amplitude_flutter|mixpanel_flutter|supabase_flutter):$' pubspec.lock; then
+            echo 'Offline-only app contains a billing, cloud, telemetry, or downloadable ML Kit package.'
+            exit 1
+          fi
       - name: Analyze Dart
         run: flutter analyze
       - name: Run unit and widget tests
@@ -38,6 +44,11 @@ jobs:
           unzip -tq "$APK" > /dev/null
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK" \
             | grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK" > apk-permissions.txt
+          if grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE|RECORD_AUDIO)|com.android.vending.BILLING' apk-permissions.txt; then
+            echo 'Offline-only APK contains a forbidden permission.'
+            exit 1
+          fi
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

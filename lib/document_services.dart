@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:apple_vision_document_scanner/apple_vision_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +13,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tesseract_ocr/ocr_engine_config.dart';
+import 'package:tesseract_ocr/tesseract_ocr.dart';
 import 'package:uuid/uuid.dart';
 
 import 'document_record.dart';
@@ -73,22 +74,22 @@ class ScannerService {
 
 class OcrService {
   Future<String> recognize(List<String> pages) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final output = StringBuffer();
-    try {
-      for (var index = 0; index < pages.length; index++) {
-        final result = await recognizer.processImage(
-          InputImage.fromFilePath(pages[index]),
-        );
-        if (result.text.trim().isNotEmpty) {
-          if (output.isNotEmpty) output.writeln('\n— Page ${index + 1} —\n');
-          output.write(result.text.trim());
-        }
+    final config = OCRConfig(
+      engine: Platform.isIOS ? OCREngine.vision : OCREngine.tesseract,
+      language: 'eng',
+    );
+    for (var index = 0; index < pages.length; index++) {
+      final recognized = await TesseractOcr.extractText(
+        pages[index],
+        config: config,
+      );
+      if (recognized.trim().isNotEmpty) {
+        if (output.isNotEmpty) output.writeln('\n— Page ${index + 1} —\n');
+        output.write(recognized.trim());
       }
-      return output.toString();
-    } finally {
-      await recognizer.close();
     }
+    return output.toString();
   }
 }
 

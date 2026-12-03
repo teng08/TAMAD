@@ -1012,7 +1012,7 @@ class SettingsScreen extends StatelessWidget {
           const _InfoRow(
             icon: Icons.info_outline_rounded,
             title: 'Scanner model',
-            subtitle: 'Android capture uses the bundled camera; iOS uses Apple VisionKit. ML Kit OCR runs on-device but its SDK may send usage metrics.',
+            subtitle: 'Android capture uses the bundled camera; iOS uses Apple VisionKit. OCR runs locally with bundled Tesseract data or Apple Vision.',
           ),
           const SizedBox(height: 18),
           const Center(child: Text('TAMAD 1.2.6 (9)')),

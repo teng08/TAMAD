@@ -8,6 +8,7 @@ The long-form CamScanner-equivalent specification is a phased target, not a desc
 - The first SQLite load migrates saved v1 preference metadata. It leaves existing PDF and image files at their current paths and retains the old preference data as a backup during migration.
 - Automated tests cover migration, reopening the SQLite library, title/tag/OCR search updates, removal from search after deletion, and Library search UI behavior.
 - The working branch replaces Android's downloadable Google Play services scanner with bundled CameraX capture for multi-page photos. Automatic edge detection and perspective correction are not yet restored in that offline path; users can crop pages manually.
+- The working branch replaces ML Kit OCR with bundled English Tesseract data on Android and Apple Vision on iOS. OCR quality and runtime behavior still need real-device verification.
 - Android release compilation and APK signature/package checks passed locally with Flutter 3.47.9. Both platform source-build workflows are set to Flutter 3.50.1 for the review gate.
 
 ## Work required before phase 1 is complete

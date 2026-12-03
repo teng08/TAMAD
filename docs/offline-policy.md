@@ -9,11 +9,11 @@ This policy describes the target design. **The current published v1.2.6 app is n
 | Current component | Required local design | Current status |
 | --- | --- | --- |
 | Android Google Play services document scanner | Bundled CameraX capture and OpenCV processing, with no runtime model download | CameraX capture implemented in the foundation branch; OpenCV automatic crop pending |
-| ML Kit text recognition | Bundled open-source OCR on Android and Apple Vision on iOS, with no telemetry SDK | Not implemented |
+| ML Kit text recognition | Bundled open-source OCR on Android and Apple Vision on iOS, with no telemetry SDK | Tesseract English model and Apple Vision adapter implemented in the working branch; device checks pending |
 | Document metadata | Drift/SQLite and FTS5 in private local storage | Implemented in the foundation branch; release pending |
 | PDF and image output | Generated on-device and exported through the OS file/share controls | Basic PDF and sharing implemented; broader exports pending |
 | Cloud sync and server share links | Excluded entirely | No such feature or service is configured |
 
-The declared app dependencies contain no billing, in-app purchase, advertising, or TAMAD analytics SDK. Dependency and merged-manifest audits remain part of the release gate. A zero-dollar app runtime does not guarantee that hardware, internet access for obtaining the app, optional store distribution, or third-party terms remain free forever. In particular, public iPhone/iPad distribution through Apple's Developer Program has an annual membership fee; TAMAD cannot promise a public iOS download at zero developer cost.
+The working branch removes both ML Kit packages and includes the English Tesseract model in the APK. The declared app dependencies contain no billing, in-app purchase, advertising, or TAMAD analytics SDK. Dependency and merged-manifest audits remain part of the release gate. A zero-dollar app runtime does not guarantee that hardware, internet access for obtaining the app, optional store distribution, or third-party terms remain free forever. In particular, public iPhone/iPad distribution through Apple's Developer Program has an annual membership fee; TAMAD cannot promise a public iOS download at zero developer cost.
 
 Sources: [Google document scanner installation](https://developers.google.com/ml-kit/vision/doc-scanner/android), [ML Kit terms and privacy](https://developers.google.com/ml-kit/terms), [Apple Developer Program membership](https://developer.apple.com/programs/whats-included).

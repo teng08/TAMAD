@@ -18,6 +18,12 @@ jobs:
           flutter-version: 3.50.1
       - name: Resolve packages
         run: flutter pub get
+      - name: Check offline dependencies
+        run: |
+          if grep -E '^[[:space:]]+(firebase_[[:alnum:]_]*|google_mlkit_[[:alnum:]_]*|in_app_purchase|google_mobile_ads|sentry_flutter|amplitude_flutter|mixpanel_flutter|supabase_flutter):$' pubspec.lock; then
+            echo 'Offline-only app contains a billing, cloud, telemetry, or downloadable ML Kit package.'
+            exit 1
+          fi
       - name: Analyze Dart
         run: flutter analyze
       - name: Run unit tests
