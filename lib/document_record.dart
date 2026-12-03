@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class DocumentRecord {
   const DocumentRecord({
     required this.id,
@@ -6,6 +8,7 @@ class DocumentRecord {
     required this.pages,
     required this.pdfPath,
     this.ocrText = '',
+    this.tags = const [],
   });
 
   final String id;
@@ -14,6 +17,7 @@ class DocumentRecord {
   final List<String> pages;
   final String pdfPath;
   final String ocrText;
+  final List<String> tags;
 
   int get pageCount => pages.length;
   bool get isImportedPdf => pages.isEmpty;
@@ -23,6 +27,7 @@ class DocumentRecord {
     List<String>? pages,
     String? pdfPath,
     String? ocrText,
+    List<String>? tags,
   }) {
     return DocumentRecord(
       id: id,
@@ -31,6 +36,7 @@ class DocumentRecord {
       pages: pages ?? this.pages,
       pdfPath: pdfPath ?? this.pdfPath,
       ocrText: ocrText ?? this.ocrText,
+      tags: tags ?? this.tags,
     );
   }
 
@@ -41,7 +47,10 @@ class DocumentRecord {
     'pages': pages,
     'pdfPath': pdfPath,
     'ocrText': ocrText,
+    'tags': tags,
   };
+
+  String toJsonString() => jsonEncode(toJson());
 
   factory DocumentRecord.fromJson(Map<String, dynamic> json) {
     return DocumentRecord(
@@ -51,6 +60,7 @@ class DocumentRecord {
       pages: List<String>.from(json['pages'] as List),
       pdfPath: json['pdfPath'] as String,
       ocrText: json['ocrText'] as String? ?? '',
+      tags: List<String>.from(json['tags'] as List? ?? const []),
     );
   }
 }

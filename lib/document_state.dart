@@ -16,6 +16,14 @@ final documentsProvider =
       DocumentsController.new,
     );
 
+final documentSearchProvider = FutureProvider.family<Set<String>, String>((
+  ref,
+  query,
+) async {
+  await ref.watch(documentsProvider.future);
+  return ref.read(repositoryProvider).searchIds(query);
+});
+
 class DocumentsController extends AsyncNotifier<List<DocumentRecord>> {
   DocumentRepository get _repository => ref.read(repositoryProvider);
 

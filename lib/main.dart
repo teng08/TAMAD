@@ -426,6 +426,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final documents = ref.watch(documentsProvider);
+    final search = _query.isEmpty
+        ? null
+        : ref.watch(documentSearchProvider(_query));
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
@@ -450,11 +453,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
             const SizedBox(height: 16),
             TextField(
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
+              onChanged: (value) => setState(() => _query = value.trim()),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search names and recognized text',
+                hintText: 'Search names, tags, and recognized text',
               ),
             ),
             const SizedBox(height: 16),
@@ -463,11 +465,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, _) => Center(child: Text('$error')),
                 data: (items) {
-                  final visible = items.where((item) {
-                    if (_query.isEmpty) return true;
-                    return item.name.toLowerCase().contains(_query) ||
-                        item.ocrText.toLowerCase().contains(_query);
-                  }).toList();
+                  if (search?.isLoading == true) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (search?.hasError == true) {
+                    return Center(child: Text('${search!.error}'));
+                  }
+                  final ids = search?.value;
+                  final visible = _query.isEmpty
+                      ? items
+                      : items
+                            .where((item) => ids?.contains(item.id) == true)
+                            .toList();
                   if (visible.isEmpty) {
                     return const Center(
                       child: Text('No documents match this search.'),

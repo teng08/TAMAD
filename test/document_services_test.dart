@@ -8,6 +8,7 @@ import 'package:path/path.dart' as path;
 import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tamad/document_services.dart';
+import 'package:tamad/document_record.dart';
 import 'package:tamad/document_state.dart';
 
 void main() {
@@ -25,6 +26,7 @@ void main() {
   });
 
   tearDown(() async {
+    await repository.close();
     if (await temporaryDirectory.exists()) {
       await temporaryDirectory.delete(recursive: true);
     }
@@ -45,6 +47,64 @@ void main() {
     expect(await File(record.pdfPath).readAsBytes(), originalBytes);
     expect((await repository.load()).single.name, 'Contract');
   });
+
+  test(
+    'migrates an existing library into SQLite without losing documents',
+    () async {
+      final pdf = File(path.join(temporaryDirectory.path, 'Existing.pdf'));
+      await pdf.writeAsString('%PDF-legacy');
+      final legacy = DocumentRecord(
+        id: 'existing',
+        name: 'Existing',
+        createdAt: DateTime.utc(2026, 1, 1),
+        pages: const [],
+        pdfPath: pdf.path,
+        ocrText: 'warranty number',
+      );
+      SharedPreferences.setMockInitialValues({
+        'tamad.documents.v1': jsonEncode([legacy.toJson()]),
+      });
+
+      expect((await repository.load()).single.name, 'Existing');
+      expect(await repository.searchIds('warranty'), {'existing'});
+      await repository.close();
+      repository = DocumentRepository(
+        documentsDirectory: () async => temporaryDirectory,
+      );
+      expect((await repository.load()).single.pdfPath, pdf.path);
+      expect(await pdf.exists(), isTrue);
+    },
+  );
+
+  test(
+    'SQLite search indexes titles, tags, and OCR text after changes',
+    () async {
+      final pdf = File(path.join(temporaryDirectory.path, 'Quarterly.pdf'));
+      await pdf.writeAsString('%PDF-search');
+      final document = DocumentRecord(
+        id: 'quarterly',
+        name: 'Quarterly report',
+        createdAt: DateTime.utc(2026, 1, 1),
+        pages: const [],
+        pdfPath: pdf.path,
+        tags: const ['Finance'],
+        ocrText: 'Revenue increased',
+      );
+      await repository.save([document]);
+
+      expect(await repository.searchIds('Quarter'), {'quarterly'});
+      expect(await repository.searchIds('Finance'), {'quarterly'});
+      expect(await repository.searchIds('Revenue'), {'quarterly'});
+      await repository.save([
+        document.copyWith(name: 'Annual report', ocrText: ''),
+      ]);
+      expect(await repository.searchIds('Quarter'), isEmpty);
+      expect(await repository.searchIds('Revenue'), isEmpty);
+      expect(await repository.searchIds('Annual'), {'quarterly'});
+      await repository.save([]);
+      expect(await repository.searchIds('Annual'), isEmpty);
+    },
+  );
 
   test(
     'renaming a two-photo scan changes its saved and shared PDF filename',

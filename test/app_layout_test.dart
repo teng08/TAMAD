@@ -22,11 +22,25 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      final directory = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('tamad_layout_ui_'),
+      ))!;
+      final repository = DocumentRepository(
+        documentsDirectory: () async => directory,
+      );
+      final container = ProviderContainer(
+        overrides: [repositoryProvider.overrideWithValue(repository)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await repository.close();
+        await directory.delete(recursive: true);
+      });
+      await tester.runAsync(() => container.read(documentsProvider.future));
+
       await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            repositoryProvider.overrideWithValue(DocumentRepository()),
-          ],
+        UncontrolledProviderScope(
+          container: container,
           child: const TamadApp(),
         ),
       );
@@ -54,7 +68,6 @@ void main() {
     final directory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('tamad_page_ui_'),
     ))!;
-    addTearDown(() => tester.runAsync(() => directory.delete(recursive: true)));
     final repository = DocumentRepository(
       documentsDirectory: () async => directory,
     );
@@ -68,16 +81,24 @@ void main() {
       );
       await repository.save([document]);
     });
+    final container = ProviderContainer(
+      overrides: [repositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await repository.close();
+      // The Windows widget-test image decoder retains this tiny fixture file
+      // until the test process exits, even after the image cache is cleared.
+      if (!Platform.isWindows) await directory.delete(recursive: true);
+    });
+    await tester.runAsync(() => container.read(documentsProvider.future));
 
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      ProviderScope(
-        overrides: [repositoryProvider.overrideWithValue(repository)],
-        child: const TamadApp(),
-      ),
+      UncontrolledProviderScope(container: container, child: const TamadApp()),
     );
     await tester.pumpAndSettle();
     await tester.tap(
@@ -87,6 +108,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Samp');
+    await tester.runAsync(
+      () => container.read(documentSearchProvider('Samp').future),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sample'), findsOneWidget);
     await tester.tap(find.text('Sample'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Edit page'));
@@ -107,5 +134,8 @@ void main() {
     );
     expect(find.text('Save crop'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    imageCache.clear();
+    imageCache.clearLiveImages();
   });
 }
