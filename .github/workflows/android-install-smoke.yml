@@ -45,13 +45,10 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install and launch on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
-          script: |
-            adb install -r tamad.apk
-            adb shell pm path com.tamad.tamad
-            adb shell am start -n com.tamad.tamad/.MainActivity
-            sleep 15
-            adb shell pidof com.tamad.tamad
+          script: bash .github/scripts/verify-published-android-upgrade.sh

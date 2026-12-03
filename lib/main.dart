@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'crop_page_screen.dart';
+import 'offline_camera_screen.dart';
 import 'document_record.dart';
 import 'document_services.dart';
 import 'document_state.dart';
@@ -80,9 +81,21 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (_scanning) return;
     setState(() => _scanning = true);
     try {
-      final document = await ref
-          .read(documentsProvider.notifier)
-          .scan(pageLimit: pageLimit, name: name);
+      final controller = ref.read(documentsProvider.notifier);
+      DocumentRecord? document;
+      if (Platform.isAndroid) {
+        final images = await Navigator.of(context).push<List<String>>(
+          MaterialPageRoute(
+            builder: (_) => OfflineCameraScreen(pageLimit: pageLimit),
+          ),
+        );
+        if (!mounted) return;
+        if (images != null && images.isNotEmpty) {
+          document = await controller.importCaptured(images, name: name);
+        }
+      } else {
+        document = await controller.scan(pageLimit: pageLimit, name: name);
+      }
       if (!mounted) return;
       if (document == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -377,18 +390,22 @@ class _ScanCard extends StatelessWidget {
                     ?.copyWith(fontWeight: FontWeight.w900),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Automatic edges and perspective crop, with multi-page PDF export.',
+              Text(
+                Platform.isAndroid
+                    ? 'Capture pages offline, adjust the crop, and make a multi-page PDF.'
+                    : 'Automatic edges and perspective crop, with multi-page PDF export.',
               ),
               const SizedBox(height: 18),
-              const Wrap(
+              Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Chip(label: Text('Auto crop')),
-                  Chip(label: Text('Batch')),
-                  Chip(label: Text('Filters')),
-                  Chip(label: Text('PDF')),
+                  if (Platform.isIOS) const Chip(label: Text('Auto crop')),
+                  if (Platform.isAndroid)
+                    const Chip(label: Text('Manual crop')),
+                  const Chip(label: Text('Batch')),
+                  const Chip(label: Text('Filters')),
+                  const Chip(label: Text('PDF')),
                 ],
               ),
               const SizedBox(height: 14),
@@ -426,6 +443,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final documents = ref.watch(documentsProvider);
+    final search = _query.isEmpty
+        ? null
+        : ref.watch(documentSearchProvider(_query));
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
@@ -450,11 +470,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             ),
             const SizedBox(height: 16),
             TextField(
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
+              onChanged: (value) => setState(() => _query = value.trim()),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search names and recognized text',
+                hintText: 'Search names, tags, and recognized text',
               ),
             ),
             const SizedBox(height: 16),
@@ -463,11 +482,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 loading: () => const Center(child: CircularProgressIndicator()),
                 error: (error, _) => Center(child: Text('$error')),
                 data: (items) {
-                  final visible = items.where((item) {
-                    if (_query.isEmpty) return true;
-                    return item.name.toLowerCase().contains(_query) ||
-                        item.ocrText.toLowerCase().contains(_query);
-                  }).toList();
+                  if (search?.isLoading == true) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (search?.hasError == true) {
+                    return Center(child: Text('${search!.error}'));
+                  }
+                  final ids = search?.value;
+                  final visible = _query.isEmpty
+                      ? items
+                      : items
+                            .where((item) => ids?.contains(item.id) == true)
+                            .toList();
                   if (visible.isEmpty) {
                     return const Center(
                       child: Text('No documents match this search.'),
@@ -980,13 +1006,13 @@ class SettingsScreen extends StatelessWidget {
           ),
           const _InfoRow(
             icon: Icons.cloud_off_rounded,
-            title: 'No account or ads',
-            subtitle: 'TAMAD has no sign-in, ads, subscription, analytics, or watermark.',
+            title: 'No TAMAD account or ads',
+            subtitle: 'TAMAD has no sign-in, ads, subscription, or watermark.',
           ),
           const _InfoRow(
             icon: Icons.info_outline_rounded,
             title: 'Scanner model',
-            subtitle: 'Android scanning uses Google Play services; iPhone scanning uses Apple VisionKit. OCR runs on-device.',
+            subtitle: 'Android capture uses the bundled camera; iOS uses Apple VisionKit. OCR runs locally with bundled Tesseract data or Apple Vision.',
           ),
           const SizedBox(height: 18),
           const Center(child: Text('TAMAD 1.2.6 (9)')),

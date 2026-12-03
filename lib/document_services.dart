@@ -1,12 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:apple_vision_document_scanner/apple_vision_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
-import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +16,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'document_record.dart';
+import 'core/storage/document_database.dart';
 
 enum PageFilter { original, enhance, grayscale, blackWhite }
 
@@ -59,25 +58,7 @@ class ScannerService {
       }
       return images.map((file) => file.path).toList();
     }
-    if (!Platform.isAndroid) {
-      throw UnsupportedError(
-        'Document scanning is available on Android and iOS.',
-      );
-    }
-    final scanner = DocumentScanner(
-      options: DocumentScannerOptions(
-        documentFormats: const {DocumentFormat.jpeg},
-        pageLimit: pageLimit,
-        mode: ScannerMode.full,
-        isGalleryImport: true,
-      ),
-    );
-    try {
-      final result = await scanner.scanDocument();
-      return result.images ?? const [];
-    } finally {
-      await scanner.close();
-    }
+    throw UnsupportedError('Use the bundled camera screen on Android.');
   }
 
   Future<List<String>> importFromGallery({int pageLimit = 30}) async {
@@ -90,28 +71,28 @@ class ScannerService {
 }
 
 class OcrService {
+  static const _channel = MethodChannel('com.tamad.tamad/ocr');
+
   Future<String> recognize(List<String> pages) async {
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     final output = StringBuffer();
-    try {
-      for (var index = 0; index < pages.length; index++) {
-        final result = await recognizer.processImage(
-          InputImage.fromFilePath(pages[index]),
-        );
-        if (result.text.trim().isNotEmpty) {
-          if (output.isNotEmpty) output.writeln('\n— Page ${index + 1} —\n');
-          output.write(result.text.trim());
-        }
+    for (var index = 0; index < pages.length; index++) {
+      final recognized =
+          await _channel.invokeMethod<String>('recognize', {
+            'imagePath': pages[index],
+          }) ??
+          '';
+      if (recognized.trim().isNotEmpty) {
+        if (output.isNotEmpty) output.writeln('\n— Page ${index + 1} —\n');
+        output.write(recognized.trim());
       }
-      return output.toString();
-    } finally {
-      await recognizer.close();
     }
+    return output.toString();
   }
 }
 
 class DocumentRepository {
   static const _metadataKey = 'tamad.documents.v1';
+  static const _migratedKey = 'tamad.documents.sqlite_migrated';
   static const _uuid = Uuid();
 
   DocumentRepository({Future<Directory> Function()? documentsDirectory})
@@ -119,23 +100,56 @@ class DocumentRepository {
           documentsDirectory ?? getApplicationDocumentsDirectory;
 
   final Future<Directory> Function() _documentsDirectory;
+  Future<DocumentDatabase>? _databaseFuture;
+  Future<void>? _migrationFuture;
+
+  Future<DocumentDatabase> _database() => _databaseFuture ??= () async {
+    final root = await _documentsDirectory();
+    await Directory(path.join(root.path, 'TAMAD')).create(recursive: true);
+    return DocumentDatabase(root);
+  }();
+
+  Future<void> _migrateLegacyLibrary() => _migrationFuture ??= () async {
+    final preferences = await SharedPreferences.getInstance();
+    if (preferences.getBool(_migratedKey) == true) return;
+    final database = await _database();
+    if ((await database.allPayloads()).isEmpty) {
+      final raw = preferences.getString(_metadataKey);
+      if (raw != null && raw.isNotEmpty) {
+        try {
+          final values = jsonDecode(raw);
+          if (values is List) {
+            final records = <DocumentRecord>[];
+            for (final value in values) {
+              try {
+                records.add(
+                  DocumentRecord.fromJson(
+                    Map<String, dynamic>.from(value as Map),
+                  ),
+                );
+              } catch (_) {
+                // A damaged entry must not hide other saved documents.
+              }
+            }
+            await database.replaceRecords(records);
+          }
+        } on FormatException {
+          // The old library had no readable entries; start with an empty index.
+        }
+      }
+    }
+    if (!await preferences.setBool(_migratedKey, true)) {
+      throw StateError('The document library migration could not be saved.');
+    }
+  }();
 
   Future<List<DocumentRecord>> load() async {
-    final preferences = await SharedPreferences.getInstance();
-    final raw = preferences.getString(_metadataKey);
-    if (raw == null || raw.isEmpty) return [];
-    final dynamic values;
-    try {
-      values = jsonDecode(raw);
-    } on FormatException {
-      return [];
-    }
-    if (values is! List) return [];
+    await _migrateLegacyLibrary();
     final records = <DocumentRecord>[];
-    for (final value in values) {
+    for (final payload in await (await _database()).allPayloads()) {
       try {
         final item = DocumentRecord.fromJson(
-          Map<String, dynamic>.from(value as Map),
+          Map<String, dynamic>.from(jsonDecode(payload) as Map),
         );
         if (File(item.pdfPath).existsSync() &&
             item.pages.every((page) => File(page).existsSync())) {
@@ -150,12 +164,18 @@ class DocumentRepository {
   }
 
   Future<void> save(List<DocumentRecord> records) async {
-    final preferences = await SharedPreferences.getInstance();
-    final saved = await preferences.setString(
-      _metadataKey,
-      jsonEncode(records.map((item) => item.toJson()).toList()),
-    );
-    if (!saved) throw StateError('The document library could not be saved.');
+    await _migrateLegacyLibrary();
+    await (await _database()).replaceRecords(records);
+  }
+
+  Future<Set<String>> searchIds(String query) async {
+    await _migrateLegacyLibrary();
+    return (await _database()).searchIds(query);
+  }
+
+  Future<void> close() async {
+    final database = await _databaseFuture;
+    await database?.close();
   }
 
   Future<DocumentRecord> renamePdf(DocumentRecord document, String name) async {

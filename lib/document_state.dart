@@ -16,6 +16,14 @@ final documentsProvider =
       DocumentsController.new,
     );
 
+final documentSearchProvider = FutureProvider.family<Set<String>, String>((
+  ref,
+  query,
+) async {
+  await ref.watch(documentsProvider.future);
+  return ref.read(repositoryProvider).searchIds(query);
+});
+
 class DocumentsController extends AsyncNotifier<List<DocumentRecord>> {
   DocumentRepository get _repository => ref.read(repositoryProvider);
 
@@ -25,6 +33,13 @@ class DocumentsController extends AsyncNotifier<List<DocumentRecord>> {
   Future<DocumentRecord?> scan({int pageLimit = 30, String? name}) async {
     final images = await ref.read(scannerProvider).scan(pageLimit: pageLimit);
     if (images.isEmpty) return null;
+    return importCaptured(images, name: name);
+  }
+
+  Future<DocumentRecord> importCaptured(
+    List<String> images, {
+    String? name,
+  }) async {
     final document = await _repository.importScan(images, name: name);
     await _commit([document, ...?state.value]);
     return document;
