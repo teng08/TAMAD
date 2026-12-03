@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb logcat -c
+adb shell am start -n com.tamad.tamad/.MainActivity
+sleep 15
+adb logcat -d > app-startup.log
+
+app_pid=$(adb shell pidof com.tamad.tamad | tr -d '\r' || true)
+if [[ -z "$app_pid" ]]; then
+  echo 'TAMAD exited during startup. Recent Android logs:'
+  tail -n 250 app-startup.log
+  exit 1
+fi
+
+adb logcat -d --pid="$app_pid" > app-process.log
+if grep -E 'Unhandled Exception|E/flutter|FATAL EXCEPTION' app-process.log; then
+  exit 1
+fi
+
+echo "TAMAD remained running after launch (PID $app_pid)."
