@@ -1,0 +1,194 @@
+name: Publish TAMAD Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (defaults to v<pubspec version>)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  android-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Check offline dependencies
+        run: |
+          if grep -E '^[[:space:]]+(firebase_[[:alnum:]_]*|google_mlkit_[[:alnum:]_]*|in_app_purchase|google_mobile_ads|sentry_flutter|amplitude_flutter|mixpanel_flutter|supabase_flutter):$' pubspec.lock; then
+            echo 'Offline-only app contains a billing, cloud, telemetry, or downloadable ML Kit package.'
+            exit 1
+          fi
+      - name: Analyze Dart
+        run: flutter analyze
+      - name: Run unit and widget tests
+        run: flutter test
+      - name: Build ARM64 and universal release APKs
+        run: |
+          VERSION=$(awk -F': ' '/^version:/ {print $2}' pubspec.yaml | cut -d'+' -f1 | tr -d '\r')
+          mkdir -p dist
+          flutter build apk --release --split-per-abi --no-pub
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "dist/TAMAD-v${VERSION}-arm64.apk"
+          flutter build apk --release --no-pub
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/TAMAD-v${VERSION}-android.apk"
+      - name: Verify both Android APKs
+        run: |
+          VERSION=$(awk -F': ' '/^version:/ {print $2}' pubspec.yaml | cut -d'+' -f1 | tr -d '\r')
+          for APK in "dist/TAMAD-v${VERSION}-arm64.apk" "dist/TAMAD-v${VERSION}-android.apk"; do
+            echo "=== Verifying $APK ==="
+            test -s "$APK"
+            unzip -tq "$APK" > /dev/null
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK" \
+              | grep -Fq 'Verified using v2 scheme (APK Signature Scheme v2): true'
+            "$ANDROID_HOME/build-tools/36.0.0/aapt" dump permissions "$APK" > apk-permissions.txt
+            if grep -E 'android.permission.(INTERNET|ACCESS_NETWORK_STATE|RECORD_AUDIO)|com.android.vending.BILLING' apk-permissions.txt; then
+              echo "Offline-only APK $APK contains a forbidden permission."
+              exit 1
+            fi
+            BADGING=$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$APK")
+            printf '%s\n' "$BADGING" | grep -Fq "package: name='com.tamad.tamad'"
+            printf '%s\n' "$BADGING" | grep -Fq "versionName='${VERSION}'"
+            printf '%s\n' "$BADGING" | grep -Fq "sdkVersion:'24'"
+          done
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "dist/TAMAD-v${VERSION}-arm64.apk" \
+            | grep -Fxq "native-code: 'arm64-v8a'"
+      - name: Upload Android release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android-apks
+          path: dist/TAMAD-v*.apk
+          if-no-files-found: error
+
+  ios-release:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+      - name: Resolve packages
+        run: flutter pub get
+      - name: Check offline dependencies
+        run: |
+          if grep -E '^[[:space:]]+(firebase_[[:alnum:]_]*|google_mlkit_[[:alnum:]_]*|in_app_purchase|google_mobile_ads|sentry_flutter|amplitude_flutter|mixpanel_flutter|supabase_flutter):$' pubspec.lock; then
+            echo 'Offline-only app contains a billing, cloud, telemetry, or downloadable ML Kit package.'
+            exit 1
+          fi
+      - name: Analyze Dart
+        run: flutter analyze
+      - name: Compile iOS release without code signing
+        run: flutter build ios --release --no-codesign
+      - name: Package and verify unsigned iOS IPA
+        run: |
+          VERSION=$(awk -F': ' '/^version:/ {print $2}' pubspec.yaml | cut -d'+' -f1 | tr -d '\r')
+          mkdir -p dist build/ios/ipa-stage/Payload
+          IPA_PATH="$GITHUB_WORKSPACE/dist/TAMAD-v${VERSION}-ios-unsigned.ipa"
+          rm -rf build/ios/ipa-stage/Payload/Runner.app "$IPA_PATH"
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-stage/Payload/Runner.app
+          (cd build/ios/ipa-stage && zip -qr "$IPA_PATH" Payload)
+          unzip -tq "$IPA_PATH" > /dev/null
+          PLIST=build/ios/ipa-stage/Payload/Runner.app/Info.plist
+          plutil -lint "$PLIST"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$PLIST")" = TAMAD
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$PLIST")" = com.tamad.tamad
+          test -n "$(plutil -extract NSCameraUsageDescription raw -o - "$PLIST")"
+          test -n "$(plutil -extract NSPhotoLibraryUsageDescription raw -o - "$PLIST")"
+          test -n "$(plutil -extract NSPhotoLibraryAddUsageDescription raw -o - "$PLIST")"
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$PLIST")" = false
+          test -s build/ios/ipa-stage/Payload/Runner.app/Assets.car
+          file build/ios/ipa-stage/Payload/Runner.app/Runner | grep -F 'arm64'
+      - name: Upload unsigned iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios-ipa
+          path: dist/TAMAD-v*-ios-unsigned.ipa
+          if-no-files-found: error
+
+  publish-release:
+    runs-on: ubuntu-latest
+    needs: [android-release, ios-release]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-android-apks
+          path: release-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-ios-ipa
+          path: release-assets
+      - name: Generate SHA-256 checksums and release notes
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          VERSION=$(awk -F': ' '/^version:/ {print $2}' pubspec.yaml | cut -d'+' -f1 | tr -d '\r')
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${INPUT_TAG}" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="v${VERSION}"
+          fi
+          echo "RELEASE_TAG=${TAG}" >> "$GITHUB_ENV"
+          echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
+
+          (cd release-assets && sha256sum TAMAD-v* > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+          cat > release-notes.md <<EOF
+          ## TAMAD ${TAG} — Zero-Cost, Local-Only Document Scanner & PDF Studio
+
+          100% offline on-device scanning, perspective crop, 10 enhancement presets, local OCR, searchable PDFs, Philippine Long Bond (8.5×13"), ID card & ID photo sheets, merge/split/compress, visual signatures, and verified local ZIP backup — with **no ads, subscriptions, accounts, cloud sync, telemetry, or internet permission**.
+
+          ### Direct Downloads
+
+          | Device | File | Notes |
+          | --- | --- | --- |
+          | Modern Android phones (OPPO A96, Samsung, Xiaomi, Pixel — ARM64) | \`TAMAD-v${VERSION}-arm64.apk\` | Smaller download (~33 MB), Android 7.0+ |
+          | All Android phones (universal) | \`TAMAD-v${VERSION}-android.apk\` | ARM64 + ARMv7 + x86_64, Android 7.0+ |
+          | iPhone & iPad (iOS/iPadOS 15.0+) | \`TAMAD-v${VERSION}-ios-unsigned.ipa\` | Sideload free via Sideloadly or AltStore/SideStore (see \`docs/ios-install-guide.md\`) |
+
+          > **Upgrading from v1.2.8 on Android?** Back up any saved documents first. Because CI-built preview APKs use an automated runner test certificate, Android may ask you to uninstall an earlier locally-signed preview before installing this APK.
+
+          ### SHA-256 Checksums
+          \`\`\`
+          $(cat release-assets/SHA256SUMS.txt)
+          \`\`\`
+          EOF
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release-assets/* --clobber
+            gh release edit "$RELEASE_TAG" --title "TAMAD ${RELEASE_TAG}" --notes-file release-notes.md --latest
+          else
+            gh release create "$RELEASE_TAG" release-assets/* \
+              --title "TAMAD ${RELEASE_TAG}" \
+              --notes-file release-notes.md \
+              --latest
+          fi

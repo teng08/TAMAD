@@ -2,16 +2,19 @@
 
 TAMAD is a strictly zero-cost (`₱0` / `$0`), offline-first Android and iOS document scanner, PDF studio, and local OCR workspace built with Flutter. Every scan, image enhancement, OCR pass, signature, PDF operation, and backup runs strictly on your device — with **no ads, subscriptions, accounts, cloud sync, telemetry, or forced watermarks**.
 
-## Downloads & Builds
+## Download TAMAD v2.0.0
 
-GitHub's **Code → Download ZIP** contains source code, not an installable app.
+Tap the download for your device below. GitHub's **Code → Download ZIP** contains source code, not an installable app.
 
-| Platform | How to get the build | Minimum OS |
+| Device | Direct Download | Minimum OS |
 | --- | --- | --- |
-| Android (ARM64 / universal `.apk`) | Latest verified APK artifact in [Actions → Verify Android source build](https://github.com/teng08/TAMAD/actions/workflows/android-verify.yml) or published [GitHub Releases](https://github.com/teng08/TAMAD/releases) | Android 7.0+ (API 24+) |
-| iPhone & iPad (`.ipa`) | Unsigned `arm64` `.ipa` artifact (`TAMAD-ios-unsigned-ipa`) in [Actions → Verify iOS build](https://github.com/teng08/TAMAD/actions/workflows/ios-verify.yml) — see the [iPhone & iPad install guide](docs/ios-install-guide.md) | iOS / iPadOS 15.0+ |
+| Modern Android phones (OPPO A96 and other ARM64 phones) | [Download smaller Android app (`TAMAD-v2.0.0-arm64.apk`)](https://github.com/teng08/TAMAD/releases/download/v2.0.0/TAMAD-v2.0.0-arm64.apk) | Android 7.0+ (API 24+) |
+| Other / universal Android phones | [Download universal Android app (`TAMAD-v2.0.0-android.apk`)](https://github.com/teng08/TAMAD/releases/download/v2.0.0/TAMAD-v2.0.0-android.apk) | Android 7.0+ (API 24+) |
+| iPhone & iPad | [Download unsigned iOS `.ipa` (`TAMAD-v2.0.0-ios-unsigned.ipa`)](https://github.com/teng08/TAMAD/releases/download/v2.0.0/TAMAD-v2.0.0-ios-unsigned.ipa) ([install guide](docs/ios-install-guide.md)) | iOS / iPadOS 15.0+ |
 
-> **Important:** Back up your documents from **Me → Privacy & local backup → Export full backup (.zip)** before uninstalling TAMAD, because uninstalling removes the app's private local files.
+Checksums (`SHA256SUMS.txt`) and full release notes are on [GitHub Releases (`v2.0.0`)](https://github.com/teng08/TAMAD/releases/tag/v2.0.0).
+
+> **Important:** Back up your documents before uninstalling or switching signing certificates, because uninstalling removes TAMAD's private local files. On Android, open the downloaded `.apk` from Downloads and follow Android's install prompt. If you previously installed a locally-signed `v1.2.8` preview and Android reports a package conflict, export/back up your files and uninstall `v1.2.8` before installing `v2.0.0`.
 
 ## What Works in v2.0.0 (100% Local & Offline)
 
