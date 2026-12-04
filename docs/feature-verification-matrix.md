@@ -7,10 +7,11 @@ Status legend: `Verified` (tested automatically in CI/local suite) · `Implement
 | Zero-cost offline policy & dependency guard | CI lockfile check + Android manifest removal | Android, iOS | Yes | Verified | Commercial store membership fees (Google Play $25, Apple Developer $99/yr) are external platform rules. |
 | Semantic Dark/Light theme + System switcher | Flutter Material 3 (`TamadPalette`) | Android, iOS | Yes | Verified | Respects system reduced-motion (`disableAnimations`). |
 | Animated layered document hero | Flutter `AnimationController` | Android, iOS | Yes | Verified | Automatically pauses when reduced motion is enabled. |
+| Spring routes + shared document previews + processing motion | Flutter-native transitions and semantic overlay | Android, iOS | Yes | Verified | Route and processing motion bypassed when reduced motion is enabled. |
 | Global Command Palette (`Ctrl+K` / Search icon) | Local in-memory filter | Android, iOS | Yes | Verified | Searches tools and active documents locally. |
 | Android CameraX multi-page capture + modes + flash/zoom | `camera` (CameraX) | Android | Yes | Implemented | Physical camera testing recommended on target handset. |
 | iOS native VisionKit scanner (`com.tamad.tamad/scanner`) | Apple `VNDocumentCameraViewController` | iOS 15+ | Yes | Implemented | Requires physical iPhone/iPad (simulators lack camera hardware). |
-| Automatic document boundary detection | Pure-Dart Sobel + quad detector (`TamadImageEngine`) | Android, iOS | Yes | Verified | Works best with clear contrast between paper and background; manual 4-corner adjustment always available. |
+| Post-capture document boundary detection | Pure-Dart Sobel + quad detector (`TamadImageEngine`) | Android, iOS | Yes | Verified | Runs in the crop workflow; live-frame contour tracking and auto-shutter are not yet implemented. Manual 4-corner adjustment is always available. |
 | 4-Corner Perspective Homography Crop + Magnifier Loupe | 3×3 projective homography + bilinear warp (`Isolate.run`) | Android, iOS | Yes | Verified | Untouched capture preserved in `.raw` for full reset. |
 | 10-Preset Enhancement Studio + Sliders + Before/After | Integral-image shadow removal + adaptive threshold (`Isolate.run`) | Android, iOS | Yes | Verified | Presets apply to current page or all pages. |
 | Smart Scan Quality Inspector | Laplacian variance blur + luminance + resolution check | Android, iOS | Yes | Verified | Heuristic guidance only; user remains in control. |

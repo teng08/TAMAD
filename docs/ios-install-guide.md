@@ -10,14 +10,14 @@ No Mac and no $99/year Apple Developer membership are required. You sign the `.i
 
 1. **Download the unsigned IPA**
    - Open this repository’s **Actions → Verify iOS build** workflow run (the latest green run on `main`), scroll to **Artifacts**, and download **`TAMAD-ios-unsigned-ipa`**.
-   - Extract the ZIP to get `TAMAD-v1.2.8-ios-unsigned.ipa`.
+   - Extract the ZIP to get `TAMAD-v2.0.0-ios-unsigned.ipa` from the v2.0.0 workflow run.
 2. **Sign and install onto your iPhone or iPad**
    - **Using Sideloadly (Windows or Mac):**
      1. Connect your iPhone or iPad to your computer with a USB cable and tap **Trust** on the device.
-     2. Open Sideloadly, select your device, drag in `TAMAD-v1.2.8-ios-unsigned.ipa`, enter your free Apple ID, and click **Start**.
+     2. Open Sideloadly, select your device, drag in `TAMAD-v2.0.0-ios-unsigned.ipa`, enter your free Apple ID, and click **Start**.
    - **Using AltStore / SideStore (Windows or Mac):**
      1. Install AltServer on your computer (and AltStore on your iPhone/iPad).
-     2. Send `TAMAD-v1.2.8-ios-unsigned.ipa` to your iPhone/iPad and open it in **AltStore → My Apps → `+`** to install.
+     2. Send `TAMAD-v2.0.0-ios-unsigned.ipa` to your iPhone/iPad and open it in **AltStore → My Apps → `+`** to install.
 3. **Enable Developer Mode & Trust your certificate (first time only)**
    - On your iPhone/iPad, open **Settings → Privacy & Security → Developer Mode** and turn it **On** (device restarts once).
    - Open **Settings → General → VPN & Device Management**, tap your Apple ID under *Developer App*, and tap **Trust**.

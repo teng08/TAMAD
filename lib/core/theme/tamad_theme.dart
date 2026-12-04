@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// Semantic design tokens implementing TAMAD's zero-cost visual identity.
@@ -137,6 +139,65 @@ class TamadMotion {
   static const Curve emphasized = Cubic(0.22, 1.0, 0.36, 1.0);
 }
 
+/// A lightly damped spring used for route movement without adding a motion SDK.
+///
+/// Opacity is animated separately with a bounded curve, so the small spring
+/// overshoot is limited to position and scale. Reduced-motion users bypass the
+/// transition entirely in [TamadPageTransitionsBuilder].
+class TamadSpringCurve extends Curve {
+  const TamadSpringCurve();
+
+  @override
+  double transformInternal(double t) {
+    if (t == 0 || t == 1) return t;
+    return 1 - math.exp(-7.2 * t) * math.cos(10.5 * t);
+  }
+}
+
+/// Native-feeling fade, lift, and spring transition shared by every route.
+class TamadPageTransitionsBuilder extends PageTransitionsBuilder {
+  const TamadPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (route.isFirst ||
+        MediaQuery.maybeOf(context)?.disableAnimations == true) {
+      return child;
+    }
+
+    final fade = CurvedAnimation(
+      parent: animation,
+      curve: const Interval(0, 0.72, curve: TamadMotion.entrance),
+      reverseCurve: TamadMotion.exit,
+    );
+    final spring = CurvedAnimation(
+      parent: animation,
+      curve: const TamadSpringCurve(),
+      reverseCurve: TamadMotion.standard,
+    );
+
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.035, 0.025),
+          end: Offset.zero,
+        ).animate(spring),
+        child: ScaleTransition(
+          scale: Tween<double>(begin: 0.985, end: 1).animate(spring),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
 extension TamadPaletteContext on BuildContext {
   TamadPalette get tamad =>
       Theme.of(this).extension<TamadPalette>() ?? TamadPalette.light;
@@ -161,6 +222,15 @@ ThemeData buildTamadTheme(Brightness brightness) {
     colorScheme: colorScheme,
     scaffoldBackgroundColor: palette.background,
     extensions: [palette],
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: TamadPageTransitionsBuilder(),
+        TargetPlatform.iOS: TamadPageTransitionsBuilder(),
+        TargetPlatform.macOS: TamadPageTransitionsBuilder(),
+        TargetPlatform.windows: TamadPageTransitionsBuilder(),
+        TargetPlatform.linux: TamadPageTransitionsBuilder(),
+      },
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: palette.background,
       foregroundColor: palette.primaryText,

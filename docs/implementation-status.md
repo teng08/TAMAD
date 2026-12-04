@@ -1,23 +1,36 @@
-# TAMAD implementation status
+# TAMAD v2.0 implementation status
 
-The long-form CamScanner-equivalent specification is a phased target, not a description of the current release. TAMAD v1.2.8 is the published Android preview, with a refreshed Home, Library, and center Scan action. A feature is ready only after its implementation and platform checks pass; neither a successful build nor a simulator launch proves every device behavior.
+TAMAD v2.0 is a working local-first Flutter document studio, not a UI-only prototype. The current source implements scanning, page editing, PDF creation and manipulation, offline OCR, local search, and backup without a mandatory server or paid runtime service.
 
-## Foundation work in progress
+## Verified in the current source
 
-- Riverpod remains the app state manager. Document metadata now has a Drift/SQLite store and an FTS5 index for titles, tags, and recognized text. The Library search field reads that index.
-- The first SQLite load migrates saved v1 preference metadata. It leaves existing PDF and image files at their current paths and retains the old preference data as a backup during migration.
-- Automated tests cover migration, reopening the SQLite library, title/tag/OCR search updates, removal from search after deletion, and Library search UI behavior.
-- v1.2.7 replaces Android's downloadable Google Play services scanner with bundled CameraX capture for multi-page photos. Automatic edge detection and perspective correction are not yet restored in that offline path; users can crop pages manually.
-- v1.2.7 replaces ML Kit OCR with bundled English Tesseract data on Android and Apple Vision on iOS. OCR quality and runtime behavior still need real-device verification.
-- Android release compilation and APK signature/package checks passed locally with Flutter 3.47.9. Flutter 3.50.1 source-build workflows passed on both platforms at release check commit `0c7b89f`, including Android emulator and iPad simulator install, launch, and offline OCR image tests. The exact published universal APK also upgraded v1.2.6 on Android 7, 11, 13, and 15 emulators. See the [v1.2.7 verification report](verification-v1.2.7.md).
+- Flutter static analysis passes with no findings.
+- The local suite passes 32 widget, repository, imaging, PDF, OCR-export, responsive-layout, migration, and backup tests.
+- Compact 320×640 phones, 744×1133 tablets, 1024×768 landscape layouts, 1.3× text scaling, and reduced-motion processing states are covered by widget tests.
+- Android release manifests remove internet, network-state, and audio permissions. Debug/profile internet access is retained only for Flutter development tooling.
+- CI dependency guards reject known cloud, advertising, billing, telemetry, and commercial OCR packages.
 
-## Work required before phase 1 is complete
+## Implemented local features
 
-- Feature-first extraction of the current app without changing document behavior.
-- Persisted, non-destructive per-page edits and a migration for images already edited by older TAMAD versions.
-- A shared native image-processing core with verified Android and iOS FFI bindings. No OpenCV bridge is present yet.
-- A private production Android release signing key; the v1.2.7 preview APKs use the same local test certificate as v1.2.6 and higher version codes so an existing compatible install can update without uninstalling.
+- Android CameraX multi-page capture and iOS VisionKit scanning, with capture modes, camera switching, supported flash and zoom controls, gallery import, undo, and private temporary-file cleanup.
+- Local document-boundary detection in the crop workflow, four-corner manual adjustment, projective perspective correction, and non-destructive raw-page recovery.
+- Ten document enhancement presets, manual tuning, before/after comparison, quality warnings, rotation, page duplication, removal, reordering, and book-spread splitting.
+- PDF creation with A3, A4, A5, Letter, Philippine Long Bond, and Legal layouts; merge, split, compression, page conversion, page numbering, headers/footers, voluntary watermarks, and searchable OCR layers.
+- Visual signatures and stamps, Text PDF, ID-card sheets, ID-photo sheets, collage, and long-image stitching.
+- Bundled English Tesseract OCR on Android and Apple Vision OCR on iOS, with editable text plus local TXT, DOCX, CSV, receipt, and vCard exports.
+- Local SQLite/FTS5 document search, folders, tags, favorites, grid/list layouts, Trash recovery, duplicate detection, PIN lock, and checksum-verified ZIP backup/restore.
+- Semantic light/dark themes, responsive navigation, an animated upload hero, shared document-preview transitions, spring route motion, and accessible animated processing overlays. Motion pauses when the operating system requests reduced motion.
 
-The later camera, editor, PDF tools, OCR expansion, conversion, security, and distribution phases in the specification have not been implemented. In particular, the current app does not have real-time edge overlays, book dewarping, searchable OCR PDF layers, Office conversion, or a signed iOS install. Cloud sync and server share links have been removed from the plan under the zero-cost, offline-only requirement. Apple signing and a distribution account are still needed for a public iPhone/iPad download.
+## Honest limitations and next phases
 
-The older v1.2.6 app does not satisfy the strict offline/no-telemetry requirement: Android's Google Play services document scanner can download its module, and the ML Kit SDK can send performance and usage metrics. v1.2.7 removes those components; see the [offline policy](offline-policy.md) and [v1.2.7 verification report](verification-v1.2.7.md). No billing, in-app purchase, advertising, or paid API SDK is present in TAMAD's declared dependencies.
+- Android's camera view currently uses mode-specific framing guides. Boundary detection runs in the crop workflow after capture; live-frame contour tracking and automatic shutter capture are not implemented yet.
+- Book scanning can split a two-page spread but does not yet perform curved-page dewarping.
+- Android bundles English OCR only. Extra offline language packs increase the app size and require a separate model-license audit.
+- Searchable PDFs currently use the PDF engine's built-in Latin/WinAnsi font path. Fully embedded CJK, Arabic, and complex-script searchable layers are not yet supported.
+- Imported PDFs preserve their original bytes and can be rendered to editable page images. TAMAD does not edit original vector objects, fonts, or form fields in place.
+- Signatures and stamps are visual document markings, not certificate-authority digital signatures.
+- True cryptographic PDF password encryption, irreversible redaction, Office-format fidelity conversion, translation, cloud sync, hosted sharing, faxing, and local-LLM features remain intentionally omitted until a reliable local, compatible, testable implementation is selected.
+- Camera, torch, zoom, OCR speed, and large-batch memory behavior still need verification on each target physical device. Simulators and widget tests cannot prove camera-hardware behavior.
+- Android release builds currently use a development signing key. A private production key is required for public distribution; public app stores may charge their own developer-account fees.
+
+The next scanner milestone should add throttled live-frame edge tracking and opt-in auto-capture, followed by physical-device performance and accessibility testing. No cloud API is required for that work.

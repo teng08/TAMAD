@@ -14,6 +14,7 @@ import 'core/imaging/image_engine.dart';
 import 'core/pdf/pdf_studio_service.dart';
 import 'core/security/app_settings_service.dart';
 import 'core/theme/tamad_theme.dart';
+import 'core/widgets/tamad_processing_overlay.dart';
 import 'crop_page_screen.dart';
 import 'document_record.dart';
 import 'document_services.dart';
@@ -200,9 +201,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       );
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not add file: $error')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not add file: $error')));
       }
     } finally {
       if (mounted) setState(() => _scanning = false);
@@ -214,10 +215,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   Future<void> _openCommandPalette() async {
-    final docs =
-        (ref.read(documentsProvider).value ?? const <DocumentRecord>[])
-            .where((d) => !d.isTrashed)
-            .toList();
+    final docs = (ref.read(documentsProvider).value ?? const <DocumentRecord>[])
+        .where((d) => !d.isTrashed)
+        .toList();
     final queryController = TextEditingController();
     await showDialog<void>(
       context: context,
@@ -395,24 +395,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       children: [
         IndexedStack(index: _index, children: pages),
         if (_scanning)
-          Positioned.fill(
-            child: ColoredBox(
-              color: Colors.black54,
-              child: const Center(
-                child: Card(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircularProgressIndicator(),
-                        SizedBox(width: 18),
-                        Text('Preparing your document…'),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+          const Positioned.fill(
+            child: TamadProcessingOverlay(
+              message: 'Preparing your document…',
+              detail: 'Detecting pages and building the PDF locally.',
             ),
           ),
       ],
@@ -604,7 +590,11 @@ class HomeScreen extends ConsumerWidget {
     super.key,
   });
 
-  final Future<void> Function({int pageLimit, String? name, String? paperSizeId})
+  final Future<void> Function({
+    int pageLimit,
+    String? name,
+    String? paperSizeId,
+  })
   onScan;
   final VoidCallback onImportGallery;
   final VoidCallback onAddFile;
@@ -753,8 +743,7 @@ class HomeScreen extends ConsumerWidget {
                   return const _MessageCard(
                     icon: Icons.inbox_rounded,
                     title: 'Your shelf is clear',
-                    message:
-                        'Scan a receipt, handout, or form. TAMAD keeps everything private and offline on this device.',
+                    message: 'Scan a receipt, handout, or form. TAMAD keeps everything private and offline on this device.',
                   );
                 }
                 return Column(
@@ -808,12 +797,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         : ref.watch(documentSearchProvider(_query));
     final allItems = documents.value ?? const <DocumentRecord>[];
     final trashCount = allItems.where((d) => d.isTrashed).length;
-    final folders = allItems
-        .where((d) => !d.isTrashed && d.folder.isNotEmpty)
-        .map((d) => d.folder)
-        .toSet()
-        .toList()
-      ..sort();
+    final folders =
+        allItems
+            .where((d) => !d.isTrashed && d.folder.isNotEmpty)
+            .map((d) => d.folder)
+            .toSet()
+            .toList()
+          ..sort();
 
     return SafeArea(
       child: Padding(
@@ -868,7 +858,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     PopupMenuItem(
                       value: 'toggle_grid',
                       child: Text(
-                        _gridView ? 'Switch to list view' : 'Switch to grid view',
+                        _gridView
+                            ? 'Switch to list view'
+                            : 'Switch to grid view',
                       ),
                     ),
                     const PopupMenuDivider(),
@@ -1083,23 +1075,27 @@ class _DocumentGridCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: Container(
-                color: palette.elevatedSurface,
-                child: document.isImportedPdf
-                    ? Icon(
-                        Icons.picture_as_pdf_rounded,
-                        size: 46,
-                        color: palette.accent,
-                      )
-                    : Image.file(
-                        File(document.pages.first),
-                        key: ValueKey(
-                          '${document.pages.first}:${document.editRevision}',
+              child: Hero(
+                tag: 'document-preview:${document.id}',
+                transitionOnUserGestures: true,
+                child: Material(
+                  color: palette.elevatedSurface,
+                  child: document.isImportedPdf
+                      ? Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 46,
+                          color: palette.accent,
+                        )
+                      : Image.file(
+                          File(document.pages.first),
+                          key: ValueKey(
+                            '${document.pages.first}:${document.editRevision}',
+                          ),
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.description_rounded, size: 42),
                         ),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) =>
-                            const Icon(Icons.description_rounded, size: 42),
-                      ),
+                ),
               ),
             ),
             Padding(
@@ -1133,7 +1129,10 @@ class _DocumentGridCard extends StatelessWidget {
                     document.isImportedPdf
                         ? 'PDF file'
                         : '${document.pageCount} page(s)',
-                    style: TextStyle(fontSize: 11, color: palette.secondaryText),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: palette.secondaryText,
+                    ),
                   ),
                 ],
               ),
@@ -1156,35 +1155,42 @@ class DocumentTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         contentPadding: const EdgeInsets.all(10),
-        leading: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: document.isImportedPdf
-              ? SizedBox(
-                  width: 56,
-                  height: 70,
-                  child: ColoredBox(
-                    color: palette.elevatedSurface,
-                    child: Icon(
-                      Icons.picture_as_pdf_rounded,
-                      size: 32,
-                      color: palette.accent,
+        leading: Hero(
+          tag: 'document-preview:${document.id}',
+          transitionOnUserGestures: true,
+          child: Material(
+            color: Colors.transparent,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: document.isImportedPdf
+                  ? SizedBox(
+                      width: 56,
+                      height: 70,
+                      child: ColoredBox(
+                        color: palette.elevatedSurface,
+                        child: Icon(
+                          Icons.picture_as_pdf_rounded,
+                          size: 32,
+                          color: palette.accent,
+                        ),
+                      ),
+                    )
+                  : Image.file(
+                      File(document.pages.first),
+                      key: ValueKey(
+                        '${document.pages.first}:${document.editRevision}',
+                      ),
+                      width: 56,
+                      height: 70,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const SizedBox(
+                        width: 56,
+                        height: 70,
+                        child: Icon(Icons.description_rounded),
+                      ),
                     ),
-                  ),
-                )
-              : Image.file(
-                  File(document.pages.first),
-                  key: ValueKey(
-                    '${document.pages.first}:${document.editRevision}',
-                  ),
-                  width: 56,
-                  height: 70,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const SizedBox(
-                    width: 56,
-                    height: 70,
-                    child: Icon(Icons.description_rounded),
-                  ),
-                ),
+            ),
+          ),
         ),
         title: Row(
           children: [
@@ -1251,16 +1257,22 @@ class DocumentDetailScreen extends ConsumerStatefulWidget {
 
 class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
   bool _working = false;
+  String _workingLabel = 'Processing locally…';
 
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() => _working = true);
+  Future<void> _run(
+    Future<void> Function() action, {
+    String label = 'Processing locally…',
+  }) async {
+    setState(() {
+      _working = true;
+      _workingLabel = label;
+    });
     try {
       await action();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$error')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
       }
     } finally {
       if (mounted) setState(() => _working = false);
@@ -1291,9 +1303,9 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open PDF: $error')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Could not open PDF: $error')));
       }
     }
   }
@@ -1353,7 +1365,8 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
     controller.dispose();
     if (folder != null) {
       await _run(
-        () => ref.read(documentsProvider.notifier).setFolder(document.id, folder),
+        () =>
+            ref.read(documentsProvider.notifier).setFolder(document.id, folder),
       );
     }
   }
@@ -1632,10 +1645,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
               }
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(
-                value: 'folder',
-                child: Text('Set folder'),
-              ),
+              const PopupMenuItem(value: 'folder', child: Text('Set folder')),
               const PopupMenuItem(value: 'tags', child: Text('Edit tags')),
               const PopupMenuItem(
                 value: 'duplicate',
@@ -1751,9 +1761,8 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                           ? null
                           : () => Navigator.of(context).push(
                               MaterialPageRoute(
-                                builder: (_) => SignatureAndStampScreen(
-                                  document: document,
-                                ),
+                                builder: (_) =>
+                                    SignatureAndStampScreen(document: document),
                               ),
                             ),
                     ),
@@ -1823,7 +1832,10 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                                           );
                                     }
                                   },
-                                  icon: const Icon(Icons.copy_rounded, size: 18),
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    size: 18,
+                                  ),
                                 ),
                                 TextButton(
                                   onPressed: () => Navigator.of(context).push(
@@ -1883,14 +1895,15 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                                           document.id,
                                         );
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Rendered ${converted.pageCount} editable page(s) locally.',
-                                              ),
-                                            ),
-                                          );
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Rendered ${converted.pageCount} editable page(s) locally.',
+                                          ),
+                                        ),
+                                      );
                                       Navigator.of(context).pushReplacement(
                                         MaterialPageRoute(
                                           builder: (_) => DocumentDetailScreen(
@@ -1950,23 +1963,49 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                       padding: const EdgeInsets.all(10),
                       child: Row(
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.file(
-                              File(document.pages[index]),
-                              key: ValueKey(
-                                '${document.pages[index]}:${document.editRevision}',
+                          if (index == 0)
+                            Hero(
+                              tag: 'document-preview:${document.id}',
+                              transitionOnUserGestures: true,
+                              child: Material(
+                                color: Colors.transparent,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.file(
+                                    File(document.pages[index]),
+                                    key: ValueKey(
+                                      '${document.pages[index]}:${document.editRevision}',
+                                    ),
+                                    width: 80,
+                                    height: 102,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => const SizedBox(
+                                      width: 80,
+                                      height: 102,
+                                      child: Icon(Icons.broken_image_outlined),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              width: 80,
-                              height: 102,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox(
+                            )
+                          else
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.file(
+                                File(document.pages[index]),
+                                key: ValueKey(
+                                  '${document.pages[index]}:${document.editRevision}',
+                                ),
                                 width: 80,
                                 height: 102,
-                                child: Icon(Icons.broken_image_outlined),
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const SizedBox(
+                                  width: 80,
+                                  height: 102,
+                                  child: Icon(Icons.broken_image_outlined),
+                                ),
                               ),
                             ),
-                          ),
                           const SizedBox(width: 14),
                           Expanded(
                             child: Column(
@@ -2055,10 +2094,10 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
             ],
           ),
           if (_working)
-            const Positioned.fill(
-              child: ColoredBox(
-                color: Colors.black26,
-                child: Center(child: CircularProgressIndicator()),
+            Positioned.fill(
+              child: TamadProcessingOverlay(
+                message: _workingLabel,
+                detail: 'Your original pages stay on this device.',
               ),
             ),
         ],
@@ -2099,8 +2138,7 @@ class ToolsScreen extends StatelessWidget {
           _ToolCard(
             icon: Icons.badge_rounded,
             title: 'ID card 1-page printable sheet',
-            subtitle:
-                'Place front and back ID photos at actual ID-1 dimensions on A4, Letter, or Philippine Long Bond.',
+            subtitle: 'Place front and back ID photos at actual ID-1 dimensions on A4, Letter, or Philippine Long Bond.',
             actionLabel: 'Open',
             onTap: () => onOpenScreen(const IdCardLayoutScreen()),
           ),
@@ -2114,56 +2152,49 @@ class ToolsScreen extends StatelessWidget {
           _ToolCard(
             icon: Icons.menu_book_rounded,
             title: 'Book spread scan',
-            subtitle:
-                'Capture two facing pages with spine guide, then split cleanly into individual pages.',
+            subtitle: 'Capture two facing pages with spine guide, then split cleanly into individual pages.',
             actionLabel: 'Scan',
             onTap: onBookScan,
           ),
           _ToolCard(
             icon: Icons.call_merge_rounded,
             title: 'Merge documents',
-            subtitle:
-                'Combine 2 or more scanned documents into a single ordered PDF.',
+            subtitle: 'Combine 2 or more scanned documents into a single ordered PDF.',
             actionLabel: 'Merge',
             onTap: () => onOpenScreen(const MergeDocumentsScreen()),
           ),
           _ToolCard(
             icon: Icons.edit_note_rounded,
             title: 'Text to PDF (PH Long Bond / A4)',
-            subtitle:
-                'Turn typed or pasted notes into a clean formatted PDF with page numbers.',
+            subtitle: 'Turn typed or pasted notes into a clean formatted PDF with page numbers.',
             actionLabel: 'Create',
             onTap: () => onOpenScreen(const TextToPdfScreen()),
           ),
           _ToolCard(
             icon: Icons.grid_view_rounded,
             title: 'ID photo print sheet',
-            subtitle:
-                'Prepare actual-size 1×1", 2×2", or 35×45 mm multi-copy print sheets.',
+            subtitle: 'Prepare actual-size 1×1", 2×2", or 35×45 mm multi-copy print sheets.',
             actionLabel: 'Open',
             onTap: () => onOpenScreen(const IdPhotoMakerScreen()),
           ),
           _ToolCard(
             icon: Icons.view_quilt_rounded,
             title: 'Collage & long image stitcher',
-            subtitle:
-                'Arrange images into grids or stitch screenshots into one vertical JPG/PDF.',
+            subtitle: 'Arrange images into grids or stitch screenshots into one vertical JPG/PDF.',
             actionLabel: 'Open',
             onTap: () => onOpenScreen(const CollageAndStitchScreen()),
           ),
           _ToolCard(
             icon: Icons.shield_rounded,
             title: 'Privacy, duplicates & local backup',
-            subtitle:
-                'Inspect storage, check SHA-256 duplicates, and export/restore verified local ZIP backups.',
+            subtitle: 'Inspect storage, check SHA-256 duplicates, and export/restore verified local ZIP backups.',
             actionLabel: 'Open',
             onTap: () => onOpenScreen(const PrivacyAndBackupScreen()),
           ),
           _ToolCard(
             icon: Icons.delete_outline_rounded,
             title: 'Trash & recovery',
-            subtitle:
-                'Restore recently deleted documents or permanently clear space.',
+            subtitle: 'Restore recently deleted documents or permanently clear space.',
             actionLabel: 'Open',
             onTap: () => onOpenScreen(const TrashScreen()),
           ),
@@ -2315,9 +2346,8 @@ class SettingsScreen extends ConsumerWidget {
         }
       } catch (error) {
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('$error')),
-          );
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('$error')));
         }
       }
     }
@@ -2361,10 +2391,7 @@ class SettingsScreen extends ConsumerWidget {
                         value: ThemeMode.light,
                         label: Text('Light'),
                       ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Dark'),
-                      ),
+                      ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
                     ],
                     selected: {settings.themeMode},
                     onSelectionChanged: (v) => ref
@@ -2390,20 +2417,21 @@ class SettingsScreen extends ConsumerWidget {
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: [
-                      TamadPaperSize.a4,
-                      TamadPaperSize.letter,
-                      TamadPaperSize.phLongBond,
-                      TamadPaperSize.legal,
-                    ].map((size) {
-                      return ChoiceChip(
-                        label: Text(size.label),
-                        selected: settings.defaultPaperSizeId == size.id,
-                        onSelected: (_) => ref
-                            .read(appSettingsProvider.notifier)
-                            .setDefaultPaperSize(size.id),
-                      );
-                    }).toList(),
+                    children:
+                        [
+                          TamadPaperSize.a4,
+                          TamadPaperSize.letter,
+                          TamadPaperSize.phLongBond,
+                          TamadPaperSize.legal,
+                        ].map((size) {
+                          return ChoiceChip(
+                            label: Text(size.label),
+                            selected: settings.defaultPaperSizeId == size.id,
+                            onSelected: (_) => ref
+                                .read(appSettingsProvider.notifier)
+                                .setDefaultPaperSize(size.id),
+                          );
+                        }).toList(),
                   ),
                 ],
               ),
@@ -2438,7 +2466,10 @@ class SettingsScreen extends ConsumerWidget {
             margin: const EdgeInsets.only(bottom: 12),
             child: ListTile(
               contentPadding: const EdgeInsets.all(16),
-              leading: Icon(Icons.shield_rounded, color: palette.secondaryAccent),
+              leading: Icon(
+                Icons.shield_rounded,
+                color: palette.secondaryAccent,
+              ),
               title: const Text(
                 'Privacy dashboard & local backup',
                 style: TextStyle(fontWeight: FontWeight.w800),
@@ -2457,14 +2488,12 @@ class SettingsScreen extends ConsumerWidget {
           const _InfoRow(
             icon: Icons.cloud_off_rounded,
             title: 'Zero-cost offline guarantee',
-            subtitle:
-                'TAMAD has no sign-in, ads, subscription, telemetry, cloud uploads, or forced watermark. Android declares zero internet permission.',
+            subtitle: 'TAMAD has no sign-in, ads, subscription, telemetry, cloud uploads, or forced watermark. Android declares zero internet permission.',
           ),
           const _InfoRow(
             icon: Icons.info_outline_rounded,
             title: 'Local engines',
-            subtitle:
-                'Android: CameraX + EXIF-corrected bundled Tesseract OCR + native PdfRenderer. iOS: VisionKit + Apple Vision OCR + PDFKit. Shared pure-Dart projective homography, enhancement studio, and searchable PDF builder.',
+            subtitle: 'Android: CameraX + EXIF-corrected bundled Tesseract OCR + native PdfRenderer. iOS: VisionKit + Apple Vision OCR + PDFKit. Shared pure-Dart projective homography, enhancement studio, and searchable PDF builder.',
           ),
           const SizedBox(height: 16),
           Center(
