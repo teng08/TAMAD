@@ -1,6 +1,6 @@
 # TAMAD implementation status
 
-The long-form CamScanner-equivalent specification is a phased target, not a description of the current release. TAMAD v1.2.7 is the published Android preview. A feature is ready only after its implementation and platform checks pass; neither a successful build nor a simulator launch proves every device behavior.
+The long-form CamScanner-equivalent specification is a phased target, not a description of the current release. TAMAD v1.2.8 is the published Android preview, with a refreshed Home, Library, and center Scan action. A feature is ready only after its implementation and platform checks pass; neither a successful build nor a simulator launch proves every device behavior.
 
 ## Foundation work in progress
 

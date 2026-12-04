@@ -9,6 +9,8 @@ The [UI redesign in pull request #2](https://github.com/teng08/TAMAD/pull/2) add
 | Flutter analysis and 19 tests, including 320 × 640 phone and 744 × 1133 iPad layouts | Passed |
 | [Android source build, package audit, emulator launch, and offline OCR](https://github.com/teng08/TAMAD/actions/runs/47243799570) | Passed |
 | [iOS release/simulator build, iPad launch, and OCR](https://github.com/teng08/TAMAD/actions/runs/47243799541) | Passed; unsigned |
+| [Exact published universal APK upgrade, install, and launch](https://github.com/teng08/TAMAD/actions/runs/47248016412) | Passed on Android 7, 11, 13, and 15 emulators |
+| [Exact published ARM64 APK checksum, signature, and package audit](https://github.com/teng08/TAMAD/actions/runs/47248019647) | Passed |
 
 ## Android APKs
 
@@ -18,6 +20,8 @@ The [UI redesign in pull request #2](https://github.com/teng08/TAMAD/pull/2) add
 | `TAMAD-v1.2.8-arm64.apk` | 32,668,366 bytes | `2765D337A6E092F66D7F281E229D2CE0BABF13FA497F6FD235E853738DB47FD4` | 6011 | ARM64 |
 
 Both packages use the same signing certificate as v1.2.7 (`b72f2c39d2da994c448c22ffce8ae52419155e70c1b26621dceca2b0437755f5`) and a higher version code than both v1.2.7 APKs. Android tools verified their signatures, package `com.tamad.tamad`, minimum API 24, and processor types. No internet, network-state, microphone, or billing permission was found.
+
+The exact public universal v1.2.8 APK installed over the published v1.2.6 universal APK without uninstalling on all four emulator versions. This checks signature and version compatibility; it cannot prove every existing document migrates correctly on physical devices.
 
 ## Limits
 

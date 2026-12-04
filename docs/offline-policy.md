@@ -2,7 +2,7 @@
 
 TAMAD must run its document features locally without a TAMAD account, cloud service, paid API, in-app purchase, ads, or analytics SDK. Cloud sync and server-hosted share links are excluded. Export and sharing use local files and the operating system's share sheet.
 
-This policy describes the target design. **The published v1.2.7 Android preview removes the Google Play document scanner and ML Kit OCR SDK.** The older v1.2.6 release used those components; its scanner may download code and models before first use, and ML Kit may send performance or utilization metrics. Use the v1.2.7 APK for the new local camera and OCR path.
+This policy describes the target design. **The published v1.2.7 and v1.2.8 Android previews remove the Google Play document scanner and ML Kit OCR SDK.** The older v1.2.6 release used those components; its scanner may download code and models before first use, and ML Kit may send performance or utilization metrics. Use the v1.2.8 APK for the latest local camera and OCR path.
 
 ## Offline components and remaining work
 
