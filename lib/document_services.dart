@@ -3,7 +3,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:flutter/services.dart';
-import 'package:apple_vision_document_scanner/apple_vision_document_scanner.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:image_picker/image_picker.dart';
@@ -42,6 +41,12 @@ class CropBounds {
 }
 
 class ScannerService {
+  ScannerService({this.isIOSOverride});
+
+  static const _scannerChannel = MethodChannel('com.tamad.tamad/scanner');
+
+  final bool? isIOSOverride;
+
   Future<PlatformFile?> pickDocumentFile() => FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
@@ -49,14 +54,16 @@ class ScannerService {
   );
 
   Future<List<String>> scan({int pageLimit = 30}) async {
-    if (Platform.isIOS) {
-      final images = await AppleVisionDocumentScanner().scan();
-      if (images.length > pageLimit) {
+    if (isIOSOverride ?? Platform.isIOS) {
+      final rawPaths =
+          await _scannerChannel.invokeListMethod<String>('scan') ??
+          const <String>[];
+      if (rawPaths.length > pageLimit) {
         throw StateError(
-          'This scan has ${images.length} pages. The limit is $pageLimit. Please scan fewer pages.',
+          'This scan has ${rawPaths.length} pages. The limit is $pageLimit. Please scan fewer pages.',
         );
       }
-      return images.map((file) => file.path).toList();
+      return rawPaths;
     }
     throw UnsupportedError('Use the bundled camera screen on Android.');
   }

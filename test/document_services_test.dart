@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image/image.dart' as image_lib;
@@ -374,5 +375,26 @@ void main() {
     });
 
     expect(await repository.load(), isEmpty);
+  });
+
+  test('iOS scanner channel returns pages, handles cancel, and enforces page limit', () async {
+    const channel = MethodChannel('com.tamad.tamad/scanner');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'scan');
+      return <String>['/tmp/page_001.jpg', '/tmp/page_002.jpg'];
+    });
+    final scanner = ScannerService(isIOSOverride: true);
+    expect(
+      await scanner.scan(pageLimit: 2),
+      ['/tmp/page_001.jpg', '/tmp/page_002.jpg'],
+    );
+    await expectLater(scanner.scan(pageLimit: 1), throwsStateError);
+
+    messenger.setMockMethodCallHandler(channel, (call) async => <String>[]);
+    expect(await scanner.scan(), isEmpty);
   });
 }

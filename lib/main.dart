@@ -1152,7 +1152,7 @@ class SettingsScreen extends StatelessWidget {
             subtitle: 'Android capture uses the bundled camera; iOS uses Apple VisionKit. OCR runs locally with bundled Tesseract data or Apple Vision.',
           ),
           const SizedBox(height: 18),
-          const Center(child: Text('TAMAD 1.2.6 (9)')),
+          const Center(child: Text('TAMAD 1.2.8 (4011)')),
         ],
       ),
     );

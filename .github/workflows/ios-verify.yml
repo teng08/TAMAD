@@ -30,6 +30,35 @@ jobs:
         run: flutter test
       - name: Compile iOS without code signing
         run: flutter build ios --release --no-codesign
+      - name: Package and verify unsigned iOS IPA (iPhone & iPad)
+        run: |
+          VERSION=$(awk -F': ' '/^version:/ {print $2}' pubspec.yaml | cut -d'+' -f1 | tr -d '\r')
+          IPA_NAME="TAMAD-v${VERSION}-ios-unsigned.ipa"
+          rm -rf build/ios/ipa-stage "$IPA_NAME" "${IPA_NAME}.sha256"
+          mkdir -p build/ios/ipa-stage/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-stage/Payload/Runner.app
+          (cd build/ios/ipa-stage && zip -qr "$GITHUB_WORKSPACE/$IPA_NAME" Payload)
+          unzip -tq "$IPA_NAME" > /dev/null
+          PLIST=build/ios/ipa-stage/Payload/Runner.app/Info.plist
+          plutil -lint "$PLIST"
+          test "$(plutil -extract CFBundleDisplayName raw -o - "$PLIST")" = TAMAD
+          test "$(plutil -extract CFBundleIdentifier raw -o - "$PLIST")" = com.tamad.tamad
+          test -n "$(plutil -extract NSCameraUsageDescription raw -o - "$PLIST")"
+          test -n "$(plutil -extract NSPhotoLibraryUsageDescription raw -o - "$PLIST")"
+          test -n "$(plutil -extract NSPhotoLibraryAddUsageDescription raw -o - "$PLIST")"
+          test "$(plutil -extract ITSAppUsesNonExemptEncryption raw -o - "$PLIST")" = false
+          test -s build/ios/ipa-stage/Payload/Runner.app/Assets.car
+          file build/ios/ipa-stage/Payload/Runner.app/Runner | grep -F 'arm64'
+          shasum -a 256 "$IPA_NAME" > "${IPA_NAME}.sha256"
+          cat "${IPA_NAME}.sha256"
+      - name: Upload unsigned iOS IPA for iPhone and iPad sideloading
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAMAD-ios-unsigned-ipa
+          path: |
+            TAMAD-v*-ios-unsigned.ipa
+            TAMAD-v*-ios-unsigned.ipa.sha256
+          if-no-files-found: error
       - name: Compile iPad simulator app
         run: flutter build ios --debug --simulator --no-pub
       - name: Check iPad app identity and icon catalog

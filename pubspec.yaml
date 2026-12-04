@@ -47,7 +47,6 @@ dependencies:
   intl: ^0.20.3
   uuid: ^4.6.0
   open_filex: ^5.0.0
-  apple_vision_document_scanner: ^0.0.1
   image_picker: ^1.2.4
   file_picker: ^13.3.2
   integration_test:
