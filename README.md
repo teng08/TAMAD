@@ -8,17 +8,19 @@ Use the app download below. GitHub's **Code → Download ZIP** contains source c
 
 | Phone | Download | Minimum system |
 | --- | --- | --- |
-| OPPO A96 and other ARM64 Android phones | [Download smaller Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.7/TAMAD-v1.2.7-arm64.apk) | Android 7.0 or newer |
-| Other Android phones | [Download universal Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.7/TAMAD-v1.2.7-android.apk) | Android 7.0 or newer |
+| OPPO A96 and other ARM64 Android phones | [Download smaller Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-arm64.apk) | Android 7.0 or newer |
+| Other Android phones | [Download universal Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-android.apk) | Android 7.0 or newer |
 | iPhone and iPad | Installable download not available yet | iOS/iPadOS 15.0 or newer |
 
-On an OPPO A96, choose the smaller ARM64 APK. Download it on your phone, open it from Downloads, and follow Android's installation prompt. These previews use the same Android test certificate as v1.2.6 so existing installations can update without uninstalling. They are not Play Store builds. [Checksums for both APKs](https://github.com/teng08/TAMAD/releases/tag/v1.2.7) are listed in the release.
+On an OPPO A96, choose the smaller ARM64 APK. Download it on your phone, open it from Downloads, and follow Android's installation prompt. These previews use the same Android test certificate as v1.2.6 and v1.2.7 so existing installations can update without uninstalling. They are not Play Store builds. [Checksums for both APKs](https://github.com/teng08/TAMAD/releases/tag/v1.2.8) are listed in the release.
 
-The v1.2.7 Android APKs have verified signatures and published checksums. The exact universal download upgraded v1.2.6, installed, and launched in Android 7, 11, 13, and 15 emulators; see the [verification report](docs/verification-v1.2.7.md) for test limits. Installation on the OPPO A96 still needs to be confirmed. If TAMAD is already on your phone, do not remove it before backing up saved documents; removing it can erase the app's private files. Version 1.2.7 uses a higher version code so both new downloads can update the earlier ARM64 or universal installation.
+The v1.2.8 Android APKs use a higher version code than both v1.2.7 downloads. See the [verification report](docs/verification-v1.2.8.md) for build and device-test limits. Installation on the OPPO A96 still needs to be confirmed. If TAMAD is already on your phone, do not remove it before backing up saved documents; removing it can erase the app's private files.
 
-The iOS project includes the TAMAD home-screen icon and supports iPhone and iPad. Its unsigned build installed and launched in an iPad simulator. An installable iPhone or iPad release requires Apple code signing and distribution through TestFlight or the App Store. The source-code ZIP and the unsigned iOS build cannot be installed on a physical iPhone or iPad. See the [verification report](docs/verification-v1.2.7.md) and [GitHub Releases](https://github.com/teng08/TAMAD/releases).
+The iOS project includes the TAMAD home-screen icon and supports iPhone and iPad. Its unsigned build installed and launched in an iPad simulator. An installable iPhone or iPad release requires Apple code signing and distribution through TestFlight or the App Store. The source-code ZIP and the unsigned iOS build cannot be installed on a physical iPhone or iPad. See the [verification report](docs/verification-v1.2.8.md) and [GitHub Releases](https://github.com/teng08/TAMAD/releases).
 
 ## Working in this release
+
+- Refreshed Home and Library screens with a prominent center Scan action, compact phone navigation, and clearer import and search actions.
 
 - Android: local CameraX capture for multi-page scans, manual page crop and rotation, cleanup filters, and gallery import. Automatic edge detection and perspective correction are still in development.
 - iOS: Apple VisionKit multi-page document camera with automatic crop and perspective correction. The iOS page limit is enforced when the scan finishes.

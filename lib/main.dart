@@ -22,8 +22,8 @@ void main() {
 class TamadApp extends StatelessWidget {
   const TamadApp({super.key});
 
-  static const seed = Color(0xFF006D77);
-  static const coral = Color(0xFFFF7A59);
+  static const seed = Color(0xFF3155E7);
+  static const coral = Color(0xFFFF795B);
 
   @override
   Widget build(BuildContext context) {
@@ -46,20 +46,29 @@ class TamadApp extends StatelessWidget {
       colorScheme: scheme,
       useMaterial3: true,
       scaffoldBackgroundColor: brightness == Brightness.light
-          ? const Color(0xFFF5F7F6)
-          : const Color(0xFF101414),
+          ? const Color(0xFFF5F7FC)
+          : const Color(0xFF111522),
       cardTheme: CardThemeData(
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         color: brightness == Brightness.light
             ? Colors.white
-            : const Color(0xFF182020),
+            : const Color(0xFF1C2334),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
           borderSide: BorderSide.none,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: brightness == Brightness.light
+            ? Colors.white
+            : const Color(0xFF1C2334),
+        indicatorColor: seed.withValues(alpha: .12),
+        labelTextStyle: WidgetStateProperty.all(
+          const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
         ),
       ),
     );
@@ -212,24 +221,108 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.folder_copy_rounded),
-            label: 'Library',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.auto_awesome_mosaic_rounded),
-            label: 'Tools',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_rounded),
-            label: 'Settings',
-          ),
-        ],
+      bottomNavigationBar: BottomAppBar(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          children: [
+            _BottomDestination(
+              icon: Icons.home_rounded,
+              label: 'Home',
+              selected: _index == 0,
+              onTap: () => setState(() => _index = 0),
+            ),
+            _BottomDestination(
+              icon: Icons.folder_copy_rounded,
+              label: 'Docs',
+              selected: _index == 1,
+              onTap: () => setState(() => _index = 1),
+            ),
+            Expanded(
+              child: InkWell(
+                onTap: () => _scan(),
+                borderRadius: BorderRadius.circular(18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: TamadApp.seed,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.document_scanner_rounded,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    const Text(
+                      'Scan',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _BottomDestination(
+              icon: Icons.auto_awesome_mosaic_rounded,
+              label: 'Tools',
+              selected: _index == 2,
+              onTap: () => setState(() => _index = 2),
+            ),
+            _BottomDestination(
+              icon: Icons.settings_rounded,
+              label: 'Me',
+              selected: _index == 3,
+              onTap: () => setState(() => _index = 3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomDestination extends StatelessWidget {
+  const _BottomDestination({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected
+        ? TamadApp.seed
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 25),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -254,16 +347,16 @@ class HomeScreen extends ConsumerWidget {
       child: RefreshIndicator(
         onRefresh: () => ref.refresh(documentsProvider.future),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
           children: [
             Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   child: Image.asset(
                     'assets/branding/tamad-icon.png',
-                    width: 48,
-                    height: 48,
+                    width: 44,
+                    height: 44,
                     fit: BoxFit.cover,
                   ),
                 ),
@@ -275,23 +368,23 @@ class HomeScreen extends ConsumerWidget {
                       Text(
                         'TAMAD',
                         style: TextStyle(
-                          fontSize: 26,
+                          fontSize: 21,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                      Text('Quietly turn paper into something useful.'),
+                      Text('Your scanner, ready anytime.'),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 22),
             _ScanCard(
               onTap: () => onScan(pageLimit: 30),
               onImportGallery: onImportGallery,
               onAddFile: onAddFile,
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -300,7 +393,7 @@ class HomeScreen extends ConsumerWidget {
                   style: Theme.of(context).textTheme.titleLarge
                       ?.copyWith(fontWeight: FontWeight.w800),
                 ),
-                const Text('Stored locally'),
+                const Icon(Icons.lock_outline_rounded, size: 18),
               ],
             ),
             const SizedBox(height: 8),
@@ -354,74 +447,102 @@ class _ScanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  color: TamadApp.coral,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: TamadApp.coral.withValues(alpha: .3),
-                      blurRadius: 26,
-                      spreadRadius: 5,
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.center_focus_strong_rounded,
-                  color: Colors.white,
-                  size: 42,
-                ),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF3155E7), Color(0xFF172B91)],
+        ),
+        borderRadius: BorderRadius.circular(28),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -26,
+              top: -24,
+              child: Icon(
+                Icons.document_scanner_rounded,
+                size: 176,
+                color: Colors.white.withValues(alpha: .10),
               ),
-              const SizedBox(height: 22),
-              Text(
-                'Scan a document',
-                style: Theme.of(context).textTheme.headlineSmall
-                    ?.copyWith(fontWeight: FontWeight.w900),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                Platform.isAndroid
-                    ? 'Capture pages offline, adjust the crop, and make a multi-page PDF.'
-                    : 'Automatic edges and perspective crop, with multi-page PDF export.',
-              ),
-              const SizedBox(height: 18),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (Platform.isIOS) const Chip(label: Text('Auto crop')),
-                  if (Platform.isAndroid)
-                    const Chip(label: Text('Manual crop')),
-                  const Chip(label: Text('Batch')),
-                  const Chip(label: Text('Filters')),
-                  const Chip(label: Text('PDF')),
+                  const Text(
+                    'QUICK SCAN',
+                    style: TextStyle(
+                      color: Color(0xFFB9C9FF),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Paper to PDF\nin a moment',
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    Platform.isAndroid
+                        ? 'Capture offline, adjust pages, and save a PDF.'
+                        : 'Capture with auto crop and save a PDF.',
+                    style: const TextStyle(color: Color(0xFFE0E7FF)),
+                  ),
+                  const SizedBox(height: 22),
+                  FilledButton.icon(
+                    onPressed: onTap,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: TamadApp.seed,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 14,
+                      ),
+                    ),
+                    icon: const Icon(Icons.camera_alt_rounded),
+                    label: const Text('Open camera'),
+                  ),
+                  const SizedBox(height: 18),
+                  const Divider(color: Color(0xFF6C83E7)),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      TextButton.icon(
+                        onPressed: onImportGallery,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          alignment: Alignment.centerLeft,
+                        ),
+                        icon: const Icon(Icons.photo_library_rounded, size: 20),
+                        label: const Text('Photos'),
+                      ),
+                      TextButton.icon(
+                        onPressed: onAddFile,
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          alignment: Alignment.centerLeft,
+                        ),
+                        icon: const Icon(Icons.note_add_rounded, size: 20),
+                        label: const Text('Add file'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-              const SizedBox(height: 14),
-              OutlinedButton.icon(
-                onPressed: onImportGallery,
-                icon: const Icon(Icons.photo_library_rounded),
-                label: const Text('Import photos'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: onAddFile,
-                icon: const Icon(Icons.note_add_rounded),
-                label: const Text('Add file'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -455,16 +576,26 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'Library',
-                    style: Theme.of(context).textTheme.headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.w900),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'My documents',
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Everything saved on this device',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
-                FilledButton.icon(
+                IconButton.filledTonal(
                   onPressed: widget.onAddFile,
                   icon: const Icon(Icons.note_add_rounded),
-                  label: const Text('Add file'),
+                  tooltip: 'Add file',
                 ),
               ],
             ),
@@ -473,7 +604,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               onChanged: (value) => setState(() => _query = value.trim()),
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'Search names, tags, and recognized text',
+                hintText: 'Search documents and text',
               ),
             ),
             const SizedBox(height: 16),
@@ -495,8 +626,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                             .where((item) => ids?.contains(item.id) == true)
                             .toList();
                   if (visible.isEmpty) {
-                    return const Center(
-                      child: Text('No documents match this search.'),
+                    return _MessageCard(
+                      icon: _query.isEmpty
+                          ? Icons.folder_open_rounded
+                          : Icons.search_off_rounded,
+                      title: _query.isEmpty ? 'No documents yet' : 'No matches',
+                      message: _query.isEmpty
+                          ? 'Use Scan or Add file to start your library.'
+                          : 'Try a different name or word from a scan.',
                     );
                   }
                   return ListView.separated(
