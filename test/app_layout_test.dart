@@ -50,10 +50,10 @@ void main() {
       expect(find.byType(Image), findsWidgets);
       expect(tester.takeException(), isNull);
 
-      for (final destination in ['Library', 'Tools', 'Settings', 'Home']) {
+      for (final destination in ['Docs', 'Tools', 'Me', 'Home']) {
         await tester.tap(
           find.descendant(
-            of: find.byType(NavigationBar),
+            of: find.byType(BottomAppBar),
             matching: find.text(destination),
           ),
         );
@@ -103,8 +103,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Library'),
+        of: find.byType(BottomAppBar),
+        matching: find.text('Docs'),
       ),
     );
     await tester.pumpAndSettle();
