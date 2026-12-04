@@ -10,13 +10,13 @@ Use the app download below. GitHub's **Code → Download ZIP** contains source c
 | --- | --- | --- |
 | OPPO A96 and other ARM64 Android phones | [Download smaller Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-arm64.apk) | Android 7.0 or newer |
 | Other Android phones | [Download universal Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-android.apk) | Android 7.0 or newer |
-| iPhone and iPad | Installable download not available yet | iOS/iPadOS 15.0 or newer |
+| iPhone and iPad | Unsigned `.ipa` in [Actions → Verify iOS build](https://github.com/teng08/TAMAD/actions/workflows/ios-verify.yml) ([install guide](docs/ios-install-guide.md)) | iOS/iPadOS 15.0 or newer |
 
 On an OPPO A96, choose the smaller ARM64 APK. Download it on your phone, open it from Downloads, and follow Android's installation prompt. These previews use the same Android test certificate as v1.2.6 and v1.2.7 so existing installations can update without uninstalling. They are not Play Store builds. [Checksums for both APKs](https://github.com/teng08/TAMAD/releases/tag/v1.2.8) are listed in the release.
 
 The v1.2.8 Android APKs use a higher version code than both v1.2.7 downloads. See the [verification report](docs/verification-v1.2.8.md) for build and device-test limits. Installation on the OPPO A96 still needs to be confirmed. If TAMAD is already on your phone, do not remove it before backing up saved documents; removing it can erase the app's private files.
 
-The iOS project includes the TAMAD home-screen icon and supports iPhone and iPad. Its unsigned build installed and launched in an iPad simulator. An installable iPhone or iPad release requires Apple code signing and distribution through TestFlight or the App Store. The source-code ZIP and the unsigned iOS build cannot be installed on a physical iPhone or iPad. See the [verification report](docs/verification-v1.2.8.md) and [GitHub Releases](https://github.com/teng08/TAMAD/releases).
+The iOS project includes the TAMAD home-screen icon, native VisionKit document scanning, native Vision OCR, and supports both iPhone and iPad (`TARGETED_DEVICE_FAMILY = 1,2`). Each green run of **Verify iOS build** compiles the physical `arm64` release bundle and uploads **`TAMAD-ios-unsigned-ipa`** (`TAMAD-v1.2.8-ios-unsigned.ipa` + SHA-256 checksum) as a workflow artifact. Apple does not allow direct Safari installation of unsigned `.ipa` files, so see the [iPhone & iPad install guide](docs/ios-install-guide.md) to sideload it for **$0** from Windows/Mac using Sideloadly or AltStore/SideStore with your own free Apple ID, install via Mac + Xcode, or build a signed `.ipa` with an Apple Developer account. See the [verification report](docs/verification-v1.2.8.md) and [GitHub Releases](https://github.com/teng08/TAMAD/releases).
 
 ## Working in this release
 

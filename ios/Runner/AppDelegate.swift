@@ -1,10 +1,13 @@
 import Flutter
 import UIKit
 import Vision
+import VisionKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var ocrChannel: FlutterMethodChannel?
+  private var scannerChannel: FlutterMethodChannel?
+  private lazy var documentScanner = NativeDocumentScanner()
 
   override func application(
     _ application: UIApplication,
@@ -15,12 +18,14 @@ import Vision
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    let channel = FlutterMethodChannel(
+    let messenger = engineBridge.applicationRegistrar.messenger()
+
+    let ocr = FlutterMethodChannel(
       name: "com.tamad.tamad/ocr",
-      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+      binaryMessenger: messenger
     )
-    ocrChannel = channel
-    channel.setMethodCallHandler { call, result in
+    ocrChannel = ocr
+    ocr.setMethodCallHandler { call, result in
       guard call.method == "recognize" else {
         result(FlutterMethodNotImplemented)
         return
@@ -48,6 +53,151 @@ import Vision
           }
         }
       }
+    }
+
+    let scanner = FlutterMethodChannel(
+      name: "com.tamad.tamad/scanner",
+      binaryMessenger: messenger
+    )
+    scannerChannel = scanner
+    scanner.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "scan" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let self = self else {
+        result(FlutterError(code: "scanner_unavailable", message: "Scanner delegate is unavailable.", details: nil))
+        return
+      }
+      self.documentScanner.startScan(result: result)
+    }
+  }
+}
+
+private final class NativeDocumentScanner: NSObject, VNDocumentCameraViewControllerDelegate {
+  private var pendingResult: FlutterResult?
+
+  func startScan(result: @escaping FlutterResult) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else {
+        result(FlutterError(code: "scanner_unavailable", message: "Scanner is unavailable.", details: nil))
+        return
+      }
+      guard self.pendingResult == nil else {
+        result(FlutterError(code: "scan_in_progress", message: "A scan is already open.", details: nil))
+        return
+      }
+      #if targetEnvironment(simulator)
+      result(FlutterError(
+        code: "simulator_not_supported",
+        message: "Document camera scanning requires a physical iPhone or iPad. You can import photos or files instead.",
+        details: nil
+      ))
+      #else
+      guard VNDocumentCameraViewController.isSupported else {
+        result(FlutterError(
+          code: "unsupported",
+          message: "Document camera scanning is not supported on this device.",
+          details: nil
+        ))
+        return
+      }
+      guard let presenter = self.topViewController() else {
+        result(FlutterError(
+          code: "no_view_controller",
+          message: "Could not find an active screen to present the document scanner.",
+          details: nil
+        ))
+        return
+      }
+      let controller = VNDocumentCameraViewController()
+      controller.delegate = self
+      controller.modalPresentationStyle = .fullScreen
+      self.pendingResult = result
+      presenter.present(controller, animated: true)
+      #endif
+    }
+  }
+
+  #if !targetEnvironment(simulator)
+  private func topViewController() -> UIViewController? {
+    let windowScenes = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+    let activeScene = windowScenes.first { $0.activationState == .foregroundActive }
+      ?? windowScenes.first
+    let keyWindow = activeScene?.windows.first { $0.isKeyWindow }
+      ?? activeScene?.windows.first
+    var top = keyWindow?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    return top
+  }
+  #endif
+
+  func documentCameraViewController(
+    _ controller: VNDocumentCameraViewController,
+    didFinishWith scan: VNDocumentCameraScan
+  ) {
+    let images: [UIImage] = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
+    let callback = pendingResult
+    pendingResult = nil
+    controller.dismiss(animated: true) {
+      DispatchQueue.global(qos: .userInitiated).async {
+        let batchDir = FileManager.default.temporaryDirectory
+          .appendingPathComponent("tamad-scan-\(UUID().uuidString)", isDirectory: true)
+        do {
+          try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
+          var paths: [String] = []
+          paths.reserveCapacity(images.count)
+          for (index, image) in images.enumerated() {
+            guard let data = image.jpegData(compressionQuality: 0.92) else {
+              throw NSError(
+                domain: "com.tamad.tamad.scanner",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Could not encode scanned page \(index + 1)."]
+              )
+            }
+            let fileURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", index + 1))
+            try data.write(to: fileURL, options: .atomic)
+            paths.append(fileURL.path)
+          }
+          DispatchQueue.main.async {
+            callback?(paths)
+          }
+        } catch {
+          DispatchQueue.main.async {
+            callback?(FlutterError(
+              code: "scan_save_failed",
+              message: error.localizedDescription,
+              details: nil
+            ))
+          }
+        }
+      }
+    }
+  }
+
+  func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+    let callback = pendingResult
+    pendingResult = nil
+    controller.dismiss(animated: true) {
+      callback?([String]())
+    }
+  }
+
+  func documentCameraViewController(
+    _ controller: VNDocumentCameraViewController,
+    didFailWithError error: Error
+  ) {
+    let callback = pendingResult
+    pendingResult = nil
+    controller.dismiss(animated: true) {
+      callback?(FlutterError(
+        code: "scan_failed",
+        message: error.localizedDescription,
+        details: nil
+      ))
     }
   }
 }

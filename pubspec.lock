@@ -25,14 +25,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.3"
-  apple_vision_document_scanner:
-    dependency: "direct main"
-    description:
-      name: apple_vision_document_scanner
-      sha256: "39c1a3955cd05a124184602b283017aa9f44acc66d92ffe9728cf2df881ddf95"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.0.1"
   archive:
     dependency: transitive
     description:

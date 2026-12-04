@@ -12,6 +12,10 @@
 	<string>TAMAD uses the camera to scan documents you choose.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TAMAD lets you import selected photos into a document.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>TAMAD saves exported document images to your photo library when you choose to save them.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
