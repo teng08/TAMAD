@@ -52,11 +52,15 @@ class DocumentDatabase extends _$DocumentDatabase {
       await customStatement('DELETE FROM document_search');
       await delete(storedDocuments).go();
       for (final record in records) {
+        final searchableTags = [
+          ...record.tags,
+          if (record.folder.isNotEmpty) record.folder,
+        ].join(' ');
         await into(storedDocuments).insert(
           StoredDocumentsCompanion.insert(
             id: record.id,
             name: record.name,
-            tags: record.tags.join(' '),
+            tags: searchableTags,
             ocrText: record.ocrText,
             payload: record.toJsonString(),
           ),
@@ -64,26 +68,55 @@ class DocumentDatabase extends _$DocumentDatabase {
         await customStatement(
           'INSERT INTO document_search '
           '(document_id, name, tags, ocr_text) VALUES (?, ?, ?, ?)',
-          [record.id, record.name, record.tags.join(' '), record.ocrText],
+          [record.id, record.name, searchableTags, record.ocrText],
         );
       }
     });
   }
 
   Future<Set<String>> searchIds(String text) async {
-    final terms = text
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((term) => term.isNotEmpty);
-    if (terms.isEmpty) return {};
-    final match = terms
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return {};
+    final safeTerms = RegExp(
+      r'[\p{L}\p{N}]+',
+      unicode: true,
+    ).allMatches(trimmed).map((m) => m.group(0)!).toList();
+    if (safeTerms.isEmpty) {
+      // Fallback for punctuation-only queries without risking an FTS5 syntax error.
+      final needle = trimmed.toLowerCase();
+      final rows = await select(storedDocuments).get();
+      return rows
+          .where(
+            (row) =>
+                row.name.toLowerCase().contains(needle) ||
+                row.tags.toLowerCase().contains(needle) ||
+                row.ocrText.toLowerCase().contains(needle),
+          )
+          .map((row) => row.id)
+          .toSet();
+    }
+    final match = safeTerms
         .map((term) => '"${term.replaceAll('"', '""')}"*')
         .join(' ');
-    final rows = await customSelect(
-      'SELECT document_id FROM document_search '
-      'WHERE document_search MATCH ? ORDER BY bm25(document_search)',
-      variables: [Variable.withString(match)],
-    ).get();
-    return rows.map((row) => row.read<String>('document_id')).toSet();
+    try {
+      final rows = await customSelect(
+        'SELECT document_id FROM document_search '
+        'WHERE document_search MATCH ? ORDER BY bm25(document_search)',
+        variables: [Variable.withString(match)],
+      ).get();
+      return rows.map((row) => row.read<String>('document_id')).toSet();
+    } catch (_) {
+      final needle = trimmed.toLowerCase();
+      final rows = await select(storedDocuments).get();
+      return rows
+          .where(
+            (row) =>
+                row.name.toLowerCase().contains(needle) ||
+                row.tags.toLowerCase().contains(needle) ||
+                row.ocrText.toLowerCase().contains(needle),
+          )
+          .map((row) => row.id)
+          .toSet();
+    }
   }
 }

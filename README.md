@@ -1,68 +1,74 @@
-# TAMAD
+# TAMAD — Zero-Cost, Local-Only Document Scanner & PDF Studio
 
-TAMAD is an original, ad-free Android and iOS document scanner built with Flutter. It keeps scanned pages, generated PDFs, metadata, and recognized text in the app's local private storage.
+TAMAD is a strictly zero-cost (`₱0` / `$0`), offline-first Android and iOS document scanner, PDF studio, and local OCR workspace built with Flutter. Every scan, image enhancement, OCR pass, signature, PDF operation, and backup runs strictly on your device — with **no ads, subscriptions, accounts, cloud sync, telemetry, or forced watermarks**.
 
-## Download the app
+## Downloads & Builds
 
-Use the app download below. GitHub's **Code → Download ZIP** contains source code, not an installable app.
+GitHub's **Code → Download ZIP** contains source code, not an installable app.
 
-| Phone | Download | Minimum system |
+| Platform | How to get the build | Minimum OS |
 | --- | --- | --- |
-| OPPO A96 and other ARM64 Android phones | [Download smaller Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-arm64.apk) | Android 7.0 or newer |
-| Other Android phones | [Download universal Android app (.apk)](https://github.com/teng08/TAMAD/releases/download/v1.2.8/TAMAD-v1.2.8-android.apk) | Android 7.0 or newer |
-| iPhone and iPad | Unsigned `.ipa` in [Actions → Verify iOS build](https://github.com/teng08/TAMAD/actions/workflows/ios-verify.yml) ([install guide](docs/ios-install-guide.md)) | iOS/iPadOS 15.0 or newer |
+| Android (ARM64 / universal `.apk`) | Latest verified APK artifact in [Actions → Verify Android source build](https://github.com/teng08/TAMAD/actions/workflows/android-verify.yml) or published [GitHub Releases](https://github.com/teng08/TAMAD/releases) | Android 7.0+ (API 24+) |
+| iPhone & iPad (`.ipa`) | Unsigned `arm64` `.ipa` artifact (`TAMAD-ios-unsigned-ipa`) in [Actions → Verify iOS build](https://github.com/teng08/TAMAD/actions/workflows/ios-verify.yml) — see the [iPhone & iPad install guide](docs/ios-install-guide.md) | iOS / iPadOS 15.0+ |
 
-On an OPPO A96, choose the smaller ARM64 APK. Download it on your phone, open it from Downloads, and follow Android's installation prompt. These previews use the same Android test certificate as v1.2.6 and v1.2.7 so existing installations can update without uninstalling. They are not Play Store builds. [Checksums for both APKs](https://github.com/teng08/TAMAD/releases/tag/v1.2.8) are listed in the release.
+> **Important:** Back up your documents from **Me → Privacy & local backup → Export full backup (.zip)** before uninstalling TAMAD, because uninstalling removes the app's private local files.
 
-The v1.2.8 Android APKs use a higher version code than both v1.2.7 downloads. See the [verification report](docs/verification-v1.2.8.md) for build and device-test limits. Installation on the OPPO A96 still needs to be confirmed. If TAMAD is already on your phone, do not remove it before backing up saved documents; removing it can erase the app's private files.
+## What Works in v2.0.0 (100% Local & Offline)
 
-The iOS project includes the TAMAD home-screen icon, native VisionKit document scanning, native Vision OCR, and supports both iPhone and iPad (`TARGETED_DEVICE_FAMILY = 1,2`). Each green run of **Verify iOS build** compiles the physical `arm64` release bundle and uploads **`TAMAD-ios-unsigned-ipa`** (`TAMAD-v1.2.8-ios-unsigned.ipa` + SHA-256 checksum) as a workflow artifact. Apple does not allow direct Safari installation of unsigned `.ipa` files, so see the [iPhone & iPad install guide](docs/ios-install-guide.md) to sideload it for **$0** from Windows/Mac using Sideloadly or AltStore/SideStore with your own free Apple ID, install via Mac + Xcode, or build a signed `.ipa` with an Apple Developer account. See the [verification report](docs/verification-v1.2.8.md) and [GitHub Releases](https://github.com/teng08/TAMAD/releases).
+- **Smart Capture & Scan Modes:**
+  - Android: Local CameraX multi-page capture with flash/torch toggle, camera switch, zoom presets, live capture-mode guides (`Document`, `Batch`, `ID Card`, `Book`, `Receipt`, `Whiteboard`, `Photo`), thumbnail preview, undo, and automatic temp cleanup.
+  - iOS: Native Swift `VisionKit` (`VNDocumentCameraViewController`) document scanner supporting both iPhone and iPad.
+  - Multi-photo gallery import and local PDF/JPG/PNG file import on both platforms.
+- **4-Corner Perspective Crop & Non-Destructive Enhancement Studio:**
+  - Real Sobel document edge auto-detection, convex 4-corner manual adjustment with live zoomed magnifier loupe, and 3×3 projective homography warp.
+  - 10 algorithmic enhancement presets (`Original`, `Auto Enhance`, `Document HD`, `Magic Color`, `Clean Paper`, `Low Light`, `Receipt`, `Whiteboard`, `Grayscale`, `Black & White`), manual tuning sliders, Before/After split slider, Scan Quality Inspector (blur/exposure warnings), apply-to-all-pages, and full untouched capture restore (`.raw`).
+  - Book 2-page spread splitter, 90° rotation, page reordering, page append, page duplicate, and page delete.
+- **PDF Studio & Document Creation:**
+  - Paper sizes including **A4**, **US Letter / Short Bond (8.5×11")**, **Philippine Long Bond / Folio (8.5×13")**, **US Legal (8.5×14")**, **A3**, and **A5**.
+  - Auto/Portrait/Landscape orientation, custom margins, page numbers, headers/footers, voluntary custom watermarks (never forced), and embedded invisible searchable OCR text layer.
+  - Real local **Compress PDF** (actual before/after byte sizes), **Merge PDFs**, **Split / Extract Pages**, **Text to PDF**, and **Convert Imported PDF to Editable Pages** via native Android `PdfRenderer` and iOS `PDFKit`.
+  - Visual **Signature Pad & Stamp Overlay** (clearly disclosed as visual markings, not CA cryptographic certificates).
+- **On-Device OCR & Local Conversions:**
+  - Android: Bundled offline English Tesseract OCR (`eng.traineddata`, EXIF-orientation corrected).
+  - iOS: Native on-device Apple `Vision` (`VNRecognizeTextRequest`).
+  - Full editable **OCR Studio** with Copy All, searchable PDF re-embedding, local **TXT / DOCX / CSV** export, heuristic **Receipt Parser** (flags uncertain fields), and **Business Card → vCard (`.vcf`)** exporter.
+- **ID Card, ID Photo & Image Layout Tools:**
+  - Actual-size ISO ID-1 Front + Back **ID Card 1-Page Printable Sheet**.
+  - Actual-size multi-copy **ID Photo Print Sheet** (`1×1"`, `2×2"`, `35×45 mm`).
+  - Multi-image **Grid Collage** and **Long Vertical Image Stitcher**.
+- **Library, Search, Privacy & Local Backup:**
+  - Local SQLite + FTS5 full-text search across document names, folders, tags, and recognized OCR text (punctuation-safe).
+  - Folders, tags, favorites, list/grid views, sorting, Trash & recovery, global Quick Command Palette (`Ctrl+K` / Search button).
+  - Optional local 4–6 digit PIN lock (salted SHA-256), local storage usage inspector, temp cache cleaner, SHA-256 exact duplicate finder, and verified local **Backup / Restore `.zip`** with SHA-256 checksums and conflict resolution (`Skip` / `Keep Both` / `Replace`).
+- **Adaptive Dark & Light UI:**
+  - Semantic light & dark theme system (System / Dark / Light toggle), responsive Mobile `BottomAppBar` and Tablet `NavigationRail`, and reduced-motion support.
 
-## Working in this release
+## Honest Scope & Documentation
 
-- Refreshed Home and Library screens with a prominent center Scan action, compact phone navigation, and clearer import and search actions.
+See:
+- [Zero-Cost & Local-Only Dependency Register](docs/zero-cost-register.md)
+- [Feature Verification Matrix & Honest Limitations](docs/feature-verification-matrix.md)
+- [Offline Policy](docs/offline-policy.md)
+- [iPhone & iPad Install Guide](docs/ios-install-guide.md)
 
-- Android: local CameraX capture for multi-page scans, manual page crop and rotation, cleanup filters, and gallery import. Automatic edge detection and perspective correction are still in development.
-- iOS: Apple VisionKit multi-page document camera with automatic crop and perspective correction. The iOS page limit is enforced when the scan finishes.
-- Separate multi-photo gallery import on both platforms. Imported photos are added as they appear; gallery import does not apply document edge detection.
-- An **Add file** button on Home and Library opens the phone's file picker on Android and iOS. It imports PDF, JPG, JPEG, or PNG files into the private document library. Imported images become single-page PDFs; imported PDFs keep their original pages and can be opened or shared.
-- Multi-page A4 PDF generation with no TAMAD watermark.
-- Local SQLite document library with full-text search across names, tags, and recognized text.
-- Page reordering, manual image-page crop, 90-degree rotation, and reversible Enhance, Grayscale, and Black and White filters with automatic PDF regeneration. Cropping permanently removes the area outside the selection from that document page.
-- On-device English OCR with a bundled Tesseract model on Android and Apple Vision on iOS. Other languages have not been verified.
-- Cropping clears previously recognized text so the library does not search content that was cut away; run text recognition again after cropping.
-- Open and share PDFs through the phone's installed apps.
-- Renaming a document also renames its saved PDF, so the new filename is used when opening or sharing it. The iPad share sheet opens from the Share button.
-- Two-page ID-card scanning mode.
-- Original Material 3 UI with phone-controlled light and dark themes.
+Features requiring cloud services, paid SDKs, or unverified engines (cloud sync, hosted share links, remote AI/translation, cryptographic PDF password encryption, CA digital signatures) are deliberately omitted rather than shipped as non-functional buttons.
 
-Android capture and OCR are bundled locally and do not require a runtime model download. iOS uses the native VisionKit document camera and requires a real iPhone or iPad for camera scanning. Imported PDFs retain their original pages; page editing and OCR are available for image scans and imported images. Applying a filter saves one extra local copy of that page so Original color can restore it. Merge/split, signatures, annotation, password protection, recycle bin, QR scanning, and searchable PDF text layers are visibly marked as future work rather than shipped as non-working buttons.
+## Build & Verify Locally
 
-**Offline-only requirement:** v1.2.7 removes the Google Play scanner and ML Kit OCR. The Android APK declares no internet, network-state, microphone, or billing permission. The [offline policy](docs/offline-policy.md) records the design and remaining feature work. TAMAD has no billing, in-app purchases, ads, or paid API integration.
-
-## Build
-
-Use Flutter 3.47.9 or newer, JDK 17, and Android SDK 36:
+Use Flutter 3.47.9+ (CI verifies on Flutter 3.50.1), JDK 17, and Android SDK 36:
 
 ```powershell
 flutter pub get
-flutter test
 flutter analyze
+flutter test
 flutter build apk --release
 ```
 
-The release APK is written to `build/app/outputs/flutter-apk/app-release.apk`. The current release build uses Flutter's debug signing key so it is installable for testing; configure a private release keystore before Play Store distribution.
-
-## iOS build and device check
-
-On a Mac with Xcode, CocoaPods if required by Flutter, and an Apple development team configured:
+On macOS with Xcode (iOS 15.0+):
 
 ```sh
 flutter pub get
 flutter analyze
 flutter test
 flutter build ios --release --no-codesign
-flutter run -d <your-iphone-device-id>
 ```
-
-The iOS minimum is 15.0. Add an Apple development team in Xcode to install the app on an iPhone or iPad, then test camera capture, photo import, OCR, PDF open/share, page rotation, and reorder. The GitHub macOS workflow compiles the iOS target and launches it in an iPad simulator; iOS is not verified on physical hardware.

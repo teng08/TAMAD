@@ -2,20 +2,21 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as image_lib;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
-import 'document_record.dart';
+import 'core/export/export_backup_service.dart';
+import 'core/imaging/image_engine.dart';
+import 'core/pdf/pdf_studio_service.dart';
 import 'core/storage/document_database.dart';
+import 'document_record.dart';
 
 enum PageFilter { original, enhance, grayscale, blackWhite }
 
@@ -44,6 +45,7 @@ class ScannerService {
   ScannerService({this.isIOSOverride});
 
   static const _scannerChannel = MethodChannel('com.tamad.tamad/scanner');
+  static const _pdfRenderChannel = MethodChannel('com.tamad.tamad/pdf_render');
 
   final bool? isIOSOverride;
 
@@ -51,6 +53,12 @@ class ScannerService {
     type: FileType.custom,
     allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
     dialogTitle: 'Add a PDF or image',
+  );
+
+  Future<PlatformFile?> pickBackupZip() => FilePicker.pickFile(
+    type: FileType.custom,
+    allowedExtensions: const ['zip'],
+    dialogTitle: 'Select a TAMAD backup archive (.zip)',
   );
 
   Future<List<String>> scan({int pageLimit = 30}) async {
@@ -75,6 +83,19 @@ class ScannerService {
     );
     return images.map((file) => file.path).toList();
   }
+
+  Future<List<String>> renderPdfPages(String pdfPath, {int maxPages = 30}) async {
+    final paths =
+        await _pdfRenderChannel.invokeListMethod<String>('renderPages', {
+          'pdfPath': pdfPath,
+          'maxPages': maxPages,
+        }) ??
+        const <String>[];
+    if (paths.isEmpty) {
+      throw StateError('No pages could be rendered from this PDF.');
+    }
+    return paths;
+  }
 }
 
 class OcrService {
@@ -97,6 +118,22 @@ class OcrService {
   }
 }
 
+class CompressionOutcome {
+  const CompressionOutcome({
+    required this.document,
+    required this.originalBytes,
+    required this.compressedBytes,
+  });
+
+  final DocumentRecord document;
+  final int originalBytes;
+  final int compressedBytes;
+
+  double get reductionPercent => originalBytes <= 0
+      ? 0
+      : ((originalBytes - compressedBytes) * 100.0 / originalBytes);
+}
+
 class DocumentRepository {
   static const _metadataKey = 'tamad.documents.v1';
   static const _migratedKey = 'tamad.documents.sqlite_migrated';
@@ -109,6 +146,8 @@ class DocumentRepository {
   final Future<Directory> Function() _documentsDirectory;
   Future<DocumentDatabase>? _databaseFuture;
   Future<void>? _migrationFuture;
+
+  Future<Directory> getDocumentsRoot() => _documentsDirectory();
 
   Future<DocumentDatabase> _database() => _databaseFuture ??= () async {
     final root = await _documentsDirectory();
@@ -134,14 +173,12 @@ class DocumentRepository {
                     Map<String, dynamic>.from(value as Map),
                   ),
                 );
-              } catch (_) {
-                // A damaged entry must not hide other saved documents.
-              }
+              } catch (_) {}
             }
             await database.replaceRecords(records);
           }
         } on FormatException {
-          // The old library had no readable entries; start with an empty index.
+          // Old metadata damaged; start with empty index.
         }
       }
     }
@@ -162,9 +199,7 @@ class DocumentRepository {
             item.pages.every((page) => File(page).existsSync())) {
           records.add(item);
         }
-      } catch (_) {
-        // Skip damaged metadata while keeping other documents accessible.
-      }
+      } catch (_) {}
     }
     records.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return records;
@@ -193,21 +228,45 @@ class DocumentRepository {
     final safeName = sanitizeFileName(requestedName);
     final nextPath = path.join(path.dirname(document.pdfPath), '$safeName.pdf');
     if (nextPath == document.pdfPath) {
-      return document.copyWith(name: safeName);
+      return document.copyWith(name: safeName, updatedAt: DateTime.now());
     }
-    if (await File(nextPath).exists()) {
+    final isCaseOnlyRename =
+        nextPath.toLowerCase() == document.pdfPath.toLowerCase();
+    if (!isCaseOnlyRename && await File(nextPath).exists()) {
       throw FileSystemException(
         'A PDF with this name already exists.',
         nextPath,
       );
     }
-    await File(document.pdfPath).rename(nextPath);
-    return document.copyWith(name: safeName, pdfPath: nextPath);
+    if (isCaseOnlyRename) {
+      // Safe two-step rename for case-insensitive filesystems (iOS APFS / Windows NTFS).
+      final tempPath = path.join(
+        path.dirname(document.pdfPath),
+        '.rename_${_uuid.v4()}.pdf',
+      );
+      await File(document.pdfPath).rename(tempPath);
+      try {
+        await File(tempPath).rename(nextPath);
+      } catch (_) {
+        await File(tempPath).rename(document.pdfPath);
+        rethrow;
+      }
+    } else {
+      await File(document.pdfPath).rename(nextPath);
+    }
+    return document.copyWith(
+      name: safeName,
+      pdfPath: nextPath,
+      updatedAt: DateTime.now(),
+    );
   }
 
   Future<DocumentRecord> importScan(
     List<String> sourcePaths, {
     String? name,
+    String paperSizeId = 'a4',
+    String folder = '',
+    List<String> tags = const [],
   }) async {
     if (sourcePaths.isEmpty) {
       throw ArgumentError('At least one scanned page is required.');
@@ -253,13 +312,25 @@ class DocumentRepository {
             : 'Scan ${DateFormat('yyyy-MM-dd HH.mm').format(createdAt)}',
       );
       final pdfPath = path.join(directory.path, '$safeName.pdf');
-      await _writePdf(storedPages, pdfPath);
+      final pdfBytes = await PdfStudioService.buildFromPagePaths(
+        storedPages,
+        options: PdfBuildOptions(
+          title: safeName,
+          paperSize: TamadPaperSize.fromId(paperSizeId),
+        ),
+      );
+      await File(pdfPath).writeAsBytes(pdfBytes, flush: true);
       return DocumentRecord(
         id: id,
         name: safeName,
         createdAt: createdAt,
+        updatedAt: createdAt,
         pages: storedPages,
         pdfPath: pdfPath,
+        paperSizeId: paperSizeId,
+        folder: folder,
+        tags: tags,
+        fileHash: LocalExportAndBackupService.sha256Hex(pdfBytes),
       );
     } catch (_) {
       await directory.delete(recursive: true);
@@ -267,13 +338,20 @@ class DocumentRepository {
     }
   }
 
-  Future<DocumentRecord> importPickedFile(PlatformFile picked) =>
-      importFileStream(picked.name, picked.readAsByteStream());
+  Future<DocumentRecord> importPickedFile(
+    PlatformFile picked, {
+    String paperSizeId = 'a4',
+  }) => importFileStream(
+    picked.name,
+    picked.readAsByteStream(),
+    paperSizeId: paperSizeId,
+  );
 
   Future<DocumentRecord> importFileStream(
     String fileName,
-    Stream<List<int>> bytes,
-  ) async {
+    Stream<List<int>> bytes, {
+    String paperSizeId = 'a4',
+  }) async {
     final extension = path
         .extension(fileName)
         .replaceFirst('.', '')
@@ -299,6 +377,7 @@ class DocumentRepository {
         throw const FormatException('The selected file is empty.');
       }
       final pdfPath = path.join(directory.path, '$name.pdf');
+      final now = DateTime.now();
       if (extension == 'pdf') {
         final header = await input
             .openRead(0, 5)
@@ -308,25 +387,125 @@ class DocumentRepository {
           throw const FormatException('This is not a readable PDF file.');
         }
         if (input.path != pdfPath) await input.rename(pdfPath);
+        final pdfBytes = await File(pdfPath).readAsBytes();
         return DocumentRecord(
           id: id,
           name: name,
-          createdAt: DateTime.now(),
+          createdAt: now,
+          updatedAt: now,
           pages: const [],
           pdfPath: pdfPath,
+          fileHash: LocalExportAndBackupService.sha256Hex(pdfBytes),
         );
       }
-      final decoded = image_lib.decodeImage(await input.readAsBytes());
+      final imageBytes = await input.readAsBytes();
+      final decoded = image_lib.decodeImage(imageBytes);
       if (decoded == null) {
         throw const FormatException('This is not a readable image file.');
       }
-      await _writePdf([inputPath], pdfPath);
+      final pdfBytes = await PdfStudioService.buildFromPageBytes(
+        [imageBytes],
+        options: PdfBuildOptions(
+          title: name,
+          paperSize: TamadPaperSize.fromId(paperSizeId),
+        ),
+      );
+      await File(pdfPath).writeAsBytes(pdfBytes, flush: true);
       return DocumentRecord(
         id: id,
         name: name,
-        createdAt: DateTime.now(),
+        createdAt: now,
+        updatedAt: now,
         pages: [inputPath],
         pdfPath: pdfPath,
+        paperSizeId: paperSizeId,
+        fileHash: LocalExportAndBackupService.sha256Hex(pdfBytes),
+      );
+    } catch (_) {
+      await directory.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  Future<DocumentRecord> createFromPdfBytes({
+    required String name,
+    required Uint8List pdfBytes,
+    List<Uint8List> pageImages = const [],
+    String paperSizeId = 'a4',
+    String ocrText = '',
+    String folder = '',
+    List<String> tags = const [],
+  }) async {
+    final id = _uuid.v4();
+    final root = await _documentsDirectory();
+    final directory = Directory(path.join(root.path, 'TAMAD', id));
+    await directory.create(recursive: true);
+    try {
+      final safeName = sanitizeFileName(name);
+      final storedPages = <String>[];
+      for (var i = 0; i < pageImages.length; i++) {
+        final pagePath = path.join(
+          directory.path,
+          'page_${(i + 1).toString().padLeft(3, '0')}.jpg',
+        );
+        await File(pagePath).writeAsBytes(pageImages[i], flush: true);
+        storedPages.add(pagePath);
+      }
+      final pdfPath = path.join(directory.path, '$safeName.pdf');
+      await File(pdfPath).writeAsBytes(pdfBytes, flush: true);
+      final now = DateTime.now();
+      return DocumentRecord(
+        id: id,
+        name: safeName,
+        createdAt: now,
+        updatedAt: now,
+        pages: storedPages,
+        pdfPath: pdfPath,
+        ocrText: ocrText,
+        folder: folder,
+        tags: tags,
+        paperSizeId: paperSizeId,
+        fileHash: LocalExportAndBackupService.sha256Hex(pdfBytes),
+      );
+    } catch (_) {
+      await directory.delete(recursive: true);
+      rethrow;
+    }
+  }
+
+  Future<DocumentRecord> duplicateDocument(DocumentRecord source) async {
+    final id = _uuid.v4();
+    final root = await _documentsDirectory();
+    final directory = Directory(path.join(root.path, 'TAMAD', id));
+    await directory.create(recursive: true);
+    try {
+      final safeName = sanitizeFileName('${source.name} Copy');
+      final copiedPages = <String>[];
+      for (final p in source.pages) {
+        final srcFile = File(p);
+        final destPath = path.join(directory.path, path.basename(p));
+        await srcFile.copy(destPath);
+        copiedPages.add(destPath);
+        for (final suffix in const ['.original', '.raw']) {
+          final aux = File('$p$suffix');
+          if (await aux.exists()) await aux.copy('$destPath$suffix');
+        }
+      }
+      final pdfPath = path.join(directory.path, '$safeName.pdf');
+      await File(source.pdfPath).copy(pdfPath);
+      final now = DateTime.now();
+      return DocumentRecord(
+        id: id,
+        name: safeName,
+        createdAt: now,
+        updatedAt: now,
+        pages: copiedPages,
+        pdfPath: pdfPath,
+        ocrText: source.ocrText,
+        tags: [...source.tags],
+        folder: source.folder,
+        paperSizeId: source.paperSizeId,
+        fileHash: source.fileHash,
       );
     } catch (_) {
       await directory.delete(recursive: true);
@@ -337,39 +516,65 @@ class DocumentRepository {
   Future<DocumentRecord> rebuild(
     DocumentRecord document, {
     List<String>? pages,
+    PdfBuildOptions? options,
   }) async {
     final nextPages = pages ?? document.pages;
-    await _writePdf(nextPages, document.pdfPath);
-    return document.copyWith(pages: nextPages);
+    final effectiveOptions =
+        options ??
+        PdfBuildOptions(
+          title: document.name,
+          paperSize: TamadPaperSize.fromId(document.paperSizeId),
+          embedSearchableOcr: document.ocrText.trim().isNotEmpty,
+          ocrText: document.ocrText,
+        );
+    final pdfBytes = await PdfStudioService.buildFromPagePaths(
+      nextPages,
+      options: effectiveOptions,
+    );
+    await File(document.pdfPath).writeAsBytes(pdfBytes, flush: true);
+    return document.copyWith(
+      pages: nextPages,
+      paperSizeId: effectiveOptions.paperSize.id,
+      updatedAt: DateTime.now(),
+      editRevision: document.editRevision + 1,
+      fileHash: LocalExportAndBackupService.sha256Hex(pdfBytes),
+    );
   }
 
-  Future<DocumentRecord> rotate(DocumentRecord document, int pageIndex) async {
-    final page = File(document.pages[pageIndex]);
-    final pageBytes = await page.readAsBytes();
-    final decoded = image_lib.decodeImage(pageBytes);
-    if (decoded == null) {
-      throw StateError('Page ${pageIndex + 1} is not a readable image.');
+  /// Saves an untouched `.raw` snapshot before the very first destructive or geometric edit
+  /// so users can always restore the original capture non-destructively.
+  Future<void> _ensureRawSnapshot(File page) async {
+    final raw = File('${page.path}.raw');
+    if (!await raw.exists() && await page.exists()) {
+      await page.copy(raw.path);
     }
+  }
+
+  Future<DocumentRecord> rotate(
+    DocumentRecord document,
+    int pageIndex, {
+    int quarterTurns = 1,
+  }) async {
+    final page = File(document.pages[pageIndex]);
+    await _ensureRawSnapshot(page);
+    final pageBytes = await page.readAsBytes();
     final original = File('${page.path}.original');
     final originalBytes = await original.exists()
         ? await original.readAsBytes()
         : null;
-    final decodedOriginal = originalBytes == null
-        ? null
-        : image_lib.decodeImage(originalBytes);
-    if (originalBytes != null && decodedOriginal == null) {
-      throw StateError('The original page is not a readable image.');
-    }
     final extension = path.extension(page.path).toLowerCase();
-    final rotatedPage = _encodePage(
-      image_lib.copyRotate(decoded, angle: 90),
+
+    final rotatedPage = await TamadImageEngine.rotate90(
+      pageBytes,
       extension,
+      quarterTurns: quarterTurns,
     );
-    final rotatedOriginal = decodedOriginal == null
+    final rotatedOriginal = originalBytes == null
         ? null
-        : _encodePage(
-            image_lib.copyRotate(decodedOriginal, angle: 90),
+        : await TamadImageEngine.rotate90(
+            originalBytes,
             extension,
+            quarterTurns: quarterTurns,
           );
     try {
       if (rotatedOriginal != null) {
@@ -391,31 +596,66 @@ class DocumentRepository {
     int pageIndex,
     PageFilter filter,
   ) async {
-    final page = File(document.pages[pageIndex]);
-    final original = File('${page.path}.original');
-    final hasOriginal = await original.exists();
-    if (filter == PageFilter.original && !hasOriginal) return document;
+    final preset = switch (filter) {
+      PageFilter.original => EnhancementPreset.original,
+      PageFilter.enhance => EnhancementPreset.autoEnhance,
+      PageFilter.grayscale => EnhancementPreset.grayscale,
+      PageFilter.blackWhite => EnhancementPreset.blackWhite,
+    };
+    return applyEnhancement(
+      document,
+      pageIndex,
+      preset: preset,
+      adjustments: ImageAdjustments.identity,
+    );
+  }
 
-    final previousBytes = await page.readAsBytes();
-    final sourceBytes = hasOriginal
-        ? await original.readAsBytes()
-        : previousBytes;
-    final extension = path.extension(page.path).toLowerCase();
-    final nextBytes = filter == PageFilter.original
-        ? sourceBytes
-        : await Isolate.run(
-            () => _filterPageBytes(sourceBytes, filter, extension),
-          );
-    if (!hasOriginal && filter != PageFilter.original) {
-      await original.writeAsBytes(sourceBytes, flush: true);
+  Future<DocumentRecord> applyEnhancement(
+    DocumentRecord document,
+    int pageIndex, {
+    required EnhancementPreset preset,
+    ImageAdjustments adjustments = ImageAdjustments.identity,
+    bool applyToAll = false,
+  }) async {
+    final indices = applyToAll
+        ? List<int>.generate(document.pages.length, (i) => i)
+        : <int>[pageIndex];
+    for (final idx in indices) {
+      final page = File(document.pages[idx]);
+      await _ensureRawSnapshot(page);
+      final original = File('${page.path}.original');
+      final hasOriginal = await original.exists();
+      if (preset == EnhancementPreset.original &&
+          adjustments.isIdentity &&
+          !hasOriginal) {
+        continue;
+      }
+      final previousBytes = await page.readAsBytes();
+      final sourceBytes = hasOriginal
+          ? await original.readAsBytes()
+          : previousBytes;
+      final extension = path.extension(page.path).toLowerCase();
+      final nextBytes =
+          (preset == EnhancementPreset.original && adjustments.isIdentity)
+          ? sourceBytes
+          : await TamadImageEngine.enhance(
+              sourceBytes,
+              preset: preset,
+              adjustments: adjustments,
+              extension: extension,
+            );
+      if (!hasOriginal &&
+          (preset != EnhancementPreset.original || !adjustments.isIdentity)) {
+        await original.writeAsBytes(sourceBytes, flush: true);
+      }
+      try {
+        await page.writeAsBytes(nextBytes, flush: true);
+      } catch (_) {
+        await page.writeAsBytes(previousBytes, flush: true);
+        rethrow;
+      }
     }
-    try {
-      await page.writeAsBytes(nextBytes, flush: true);
-      return await rebuild(document);
-    } catch (_) {
-      await page.writeAsBytes(previousBytes, flush: true);
-      rethrow;
-    }
+    return rebuild(document);
   }
 
   Future<DocumentRecord> crop(
@@ -427,6 +667,7 @@ class DocumentRepository {
       throw ArgumentError('Choose a valid crop area inside the page.');
     }
     final page = File(document.pages[pageIndex]);
+    await _ensureRawSnapshot(page);
     final original = File('${page.path}.original');
     final previousBytes = await page.readAsBytes();
     final originalBytes = await original.exists()
@@ -446,8 +687,7 @@ class DocumentRepository {
         await original.writeAsBytes(croppedOriginal, flush: true);
       }
       await page.writeAsBytes(croppedPage, flush: true);
-      final rebuilt = await rebuild(document);
-      return rebuilt.copyWith(ocrText: '');
+      return await rebuild(document.copyWith(ocrText: ''));
     } catch (_) {
       await page.writeAsBytes(previousBytes, flush: true);
       if (originalBytes != null) {
@@ -455,6 +695,277 @@ class DocumentRepository {
       }
       rethrow;
     }
+  }
+
+  Future<DocumentRecord> perspectiveCrop(
+    DocumentRecord document,
+    int pageIndex,
+    PerspectiveQuad quad,
+  ) async {
+    if (!quad.isValidConvex) {
+      throw ArgumentError('Choose a valid 4-corner document boundary.');
+    }
+    final page = File(document.pages[pageIndex]);
+    await _ensureRawSnapshot(page);
+    final original = File('${page.path}.original');
+    final previousBytes = await page.readAsBytes();
+    final originalBytes = await original.exists()
+        ? await original.readAsBytes()
+        : null;
+    final extension = path.extension(page.path).toLowerCase();
+    final warpedPage = await TamadImageEngine.warpPerspective(
+      previousBytes,
+      quad,
+      extension,
+    );
+    final warpedOriginal = originalBytes == null
+        ? null
+        : await TamadImageEngine.warpPerspective(
+            originalBytes,
+            quad,
+            extension,
+          );
+    try {
+      if (warpedOriginal != null) {
+        await original.writeAsBytes(warpedOriginal, flush: true);
+      }
+      await page.writeAsBytes(warpedPage, flush: true);
+      return await rebuild(document.copyWith(ocrText: ''));
+    } catch (_) {
+      await page.writeAsBytes(previousBytes, flush: true);
+      if (originalBytes != null) {
+        await original.writeAsBytes(originalBytes, flush: true);
+      }
+      rethrow;
+    }
+  }
+
+  Future<DocumentRecord> restoreRawOriginal(
+    DocumentRecord document,
+    int pageIndex,
+  ) async {
+    final page = File(document.pages[pageIndex]);
+    final raw = File('${page.path}.raw');
+    final original = File('${page.path}.original');
+    if (await raw.exists()) {
+      await raw.copy(page.path);
+      if (await original.exists()) await original.delete();
+      return rebuild(document);
+    }
+    if (await original.exists()) {
+      await original.copy(page.path);
+      await original.delete();
+      return rebuild(document);
+    }
+    return document;
+  }
+
+  Future<DocumentRecord> splitBookPage(
+    DocumentRecord document,
+    int pageIndex, {
+    bool rightToLeft = false,
+  }) async {
+    final page = File(document.pages[pageIndex]);
+    final bytes = await page.readAsBytes();
+    final ext = path.extension(page.path).toLowerCase();
+    final split = await TamadImageEngine.splitBookSpread(
+      bytes,
+      ext,
+      rightToLeft: rightToLeft,
+    );
+    final dir = path.dirname(page.path);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final firstPath = path.join(dir, 'page_${stamp}_a$ext');
+    final secondPath = path.join(dir, 'page_${stamp}_b$ext');
+    await File(firstPath).writeAsBytes(split[0], flush: true);
+    await File(secondPath).writeAsBytes(split[1], flush: true);
+    final nextPages = [...document.pages];
+    nextPages.replaceRange(pageIndex, pageIndex + 1, [firstPath, secondPath]);
+    return rebuild(document.copyWith(ocrText: ''), pages: nextPages);
+  }
+
+  Future<DocumentRecord> appendPages(
+    DocumentRecord document,
+    List<String> sourcePaths,
+  ) async {
+    if (sourcePaths.isEmpty) return document;
+    final dir = path.dirname(document.pdfPath);
+    final nextPages = [...document.pages];
+    for (final src in sourcePaths) {
+      final source = File(normalizeFilePath(src));
+      final ext = path.extension(source.path).toLowerCase();
+      final okExt = const ['.jpg', '.jpeg', '.png'].contains(ext) ? ext : '.jpg';
+      final dest = path.join(
+        dir,
+        'page_${DateTime.now().microsecondsSinceEpoch}_${nextPages.length + 1}$okExt',
+      );
+      if (const ['.jpg', '.jpeg', '.png'].contains(ext)) {
+        await source.copy(dest);
+      } else {
+        final srcBytes = await source.readAsBytes();
+        final encoded = await Isolate.run(() {
+          final decoded = image_lib.decodeImage(srcBytes);
+          return decoded == null ? null : image_lib.encodeJpg(decoded, quality: 92);
+        });
+        if (encoded == null) continue;
+        await File(dest).writeAsBytes(encoded, flush: true);
+      }
+      nextPages.add(dest);
+    }
+    return rebuild(document, pages: nextPages);
+  }
+
+  Future<DocumentRecord> removePage(
+    DocumentRecord document,
+    int pageIndex,
+  ) async {
+    if (document.pages.length <= 1) {
+      throw StateError('A document must keep at least one page.');
+    }
+    final nextPages = [...document.pages];
+    final removed = nextPages.removeAt(pageIndex);
+    final rebuilt = await rebuild(
+      document.copyWith(ocrText: ''),
+      pages: nextPages,
+    );
+    for (final p in [removed, '$removed.original', '$removed.raw']) {
+      final f = File(p);
+      if (await f.exists()) {
+        try {
+          await f.delete();
+        } catch (_) {}
+      }
+    }
+    return rebuilt;
+  }
+
+  Future<DocumentRecord> duplicatePage(
+    DocumentRecord document,
+    int pageIndex,
+  ) async {
+    final srcPath = document.pages[pageIndex];
+    final ext = path.extension(srcPath).isEmpty ? '.jpg' : path.extension(srcPath);
+    final destPath = path.join(
+      path.dirname(srcPath),
+      'page_dup_${DateTime.now().microsecondsSinceEpoch}$ext',
+    );
+    await File(srcPath).copy(destPath);
+    final nextPages = [...document.pages]..insert(pageIndex + 1, destPath);
+    return rebuild(document, pages: nextPages);
+  }
+
+  Future<CompressionOutcome> compressDocument(
+    DocumentRecord document, {
+    required int maxDimension,
+    required int jpegQuality,
+    required bool saveAsCopy,
+  }) async {
+    if (document.isImportedPdf) {
+      throw StateError(
+        'Convert this imported PDF to pages first to run image-based compression.',
+      );
+    }
+    final origSize = await File(document.pdfPath).length();
+    final compressedPdf = await PdfStudioService.buildFromPagePaths(
+      document.pages,
+      options: PdfBuildOptions(
+        title: document.name,
+        paperSize: TamadPaperSize.fromId(document.paperSizeId),
+        embedSearchableOcr: document.ocrText.trim().isNotEmpty,
+        ocrText: document.ocrText,
+        maxImageDimension: maxDimension,
+        jpegQuality: jpegQuality,
+      ),
+    );
+    if (saveAsCopy) {
+      final copyPages = <Uint8List>[];
+      for (final p in document.pages) {
+        copyPages.add(
+          await TamadImageEngine.compressImage(
+            await File(p).readAsBytes(),
+            maxDimension: maxDimension,
+            jpegQuality: jpegQuality,
+          ),
+        );
+      }
+      final created = await createFromPdfBytes(
+        name: '${document.name} (Compressed)',
+        pdfBytes: compressedPdf,
+        pageImages: copyPages,
+        paperSizeId: document.paperSizeId,
+        ocrText: document.ocrText,
+        folder: document.folder,
+        tags: document.tags,
+      );
+      return CompressionOutcome(
+        document: created,
+        originalBytes: origSize,
+        compressedBytes: compressedPdf.length,
+      );
+    }
+    await File(document.pdfPath).writeAsBytes(compressedPdf, flush: true);
+    final updated = document.copyWith(
+      updatedAt: DateTime.now(),
+      editRevision: document.editRevision + 1,
+      fileHash: LocalExportAndBackupService.sha256Hex(compressedPdf),
+    );
+    return CompressionOutcome(
+      document: updated,
+      originalBytes: origSize,
+      compressedBytes: compressedPdf.length,
+    );
+  }
+
+  Future<DocumentRecord> mergeDocuments(
+    List<DocumentRecord> sources, {
+    required String name,
+    String paperSizeId = 'a4',
+  }) async {
+    final allPages = <String>[];
+    final combinedOcr = StringBuffer();
+    for (final doc in sources) {
+      if (doc.pages.isEmpty) {
+        throw StateError(
+          '"${doc.name}" is an imported PDF. Open it and tap "Convert PDF to editable pages" before merging.',
+        );
+      }
+      allPages.addAll(doc.pages);
+      if (doc.ocrText.trim().isNotEmpty) {
+        if (combinedOcr.isNotEmpty) combinedOcr.writeln('\n');
+        combinedOcr.write(doc.ocrText.trim());
+      }
+    }
+    final created = await importScan(
+      allPages,
+      name: name,
+      paperSizeId: paperSizeId,
+    );
+    return combinedOcr.isEmpty
+        ? created
+        : rebuild(created.copyWith(ocrText: combinedOcr.toString()));
+  }
+
+  Future<DocumentRecord> splitDocument(
+    DocumentRecord source,
+    List<int> pageIndices, {
+    required String name,
+  }) async {
+    final picked = <String>[];
+    for (final idx in pageIndices) {
+      if (idx >= 0 && idx < source.pages.length) {
+        picked.add(source.pages[idx]);
+      }
+    }
+    if (picked.isEmpty) {
+      throw ArgumentError('Select at least one valid page to extract.');
+    }
+    return importScan(
+      picked,
+      name: name,
+      paperSizeId: source.paperSizeId,
+      folder: source.folder,
+      tags: source.tags,
+    );
   }
 
   Future<void> deleteFiles(DocumentRecord document) async {
@@ -474,64 +985,12 @@ class DocumentRepository {
         .trim();
     return cleaned.isEmpty ? 'TAMAD scan' : cleaned;
   }
-
-  Future<void> _writePdf(List<String> pages, String outputPath) async {
-    final document = pw.Document(
-      title: path.basenameWithoutExtension(outputPath),
-      author: 'TAMAD',
-      creator: 'TAMAD document scanner',
-    );
-    for (final pagePath in pages) {
-      final image = pw.MemoryImage(await File(pagePath).readAsBytes());
-      document.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat.a4,
-          margin: const pw.EdgeInsets.all(18),
-          build: (_) =>
-              pw.Center(child: pw.Image(image, fit: pw.BoxFit.contain)),
-        ),
-      );
-    }
-    await File(outputPath).writeAsBytes(await document.save(), flush: true);
-  }
 }
 
 List<int> _encodePage(image_lib.Image image, String extension) =>
     extension == '.png'
     ? image_lib.encodePng(image)
     : image_lib.encodeJpg(image, quality: 92);
-
-List<int> _filterPageBytes(
-  Uint8List sourceBytes,
-  PageFilter filter,
-  String extension,
-) {
-  var image = image_lib.decodeImage(sourceBytes);
-  if (image == null) {
-    throw const FormatException('This page is not a readable image.');
-  }
-  switch (filter) {
-    case PageFilter.original:
-      return sourceBytes;
-    case PageFilter.enhance:
-      image = image_lib.contrast(image, contrast: 120);
-      break;
-    case PageFilter.grayscale:
-      image = image_lib.grayscale(image);
-      break;
-    case PageFilter.blackWhite:
-      image = image_lib.grayscale(image);
-      for (final pixel in image) {
-        final value = pixel.r >= 145 ? 255 : 0;
-        pixel
-          ..r = value
-          ..g = value
-          ..b = value;
-      }
-      break;
-  }
-  return _encodePage(image, extension);
-}
 
 List<int> _cropPageBytes(
   Uint8List sourceBytes,
