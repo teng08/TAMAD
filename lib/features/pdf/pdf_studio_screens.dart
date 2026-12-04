@@ -722,6 +722,7 @@ class _SplitDocumentScreenState extends ConsumerState<SplitDocumentScreen> {
                           children: [
                             Image.file(
                               File(widget.document.pages[index]),
+                              cacheWidth: 260,
                               fit: BoxFit.cover,
                               errorBuilder: (_, _, _) => const Center(
                                 child: Icon(Icons.broken_image_outlined),

@@ -183,6 +183,7 @@ class _SidePickerCard extends StatelessWidget {
                   File(path!),
                   width: 64,
                   height: 44,
+                  cacheWidth: 180,
                   fit: BoxFit.cover,
                 ),
               ),
@@ -364,8 +365,21 @@ class _CollageAndStitchScreenState
     setState(() => _paths.addAll(images.map((e) => e.path)));
   }
 
-  Future<void> _export({required bool saveToLibrary}) async {
+  Future<void> _export({
+    required bool saveToLibrary,
+    BuildContext? shareButtonContext,
+  }) async {
     if (_paths.isEmpty || _working) return;
+    Rect? shareOrigin;
+    if (!saveToLibrary) {
+      final box = shareButtonContext?.findRenderObject() as RenderBox?;
+      if (box != null && box.hasSize && !box.size.isEmpty) {
+        shareOrigin = box.localToGlobal(Offset.zero) & box.size;
+      } else {
+        final size = MediaQuery.sizeOf(context);
+        shareOrigin = Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
+      }
+    }
     setState(() => _working = true);
     try {
       final rawPages = <Uint8List>[];
@@ -408,6 +422,7 @@ class _CollageAndStitchScreenState
           ShareParams(
             text: title,
             files: [XFile(outFile.path)],
+            sharePositionOrigin: shareOrigin,
           ),
         );
       }
@@ -492,6 +507,7 @@ class _CollageAndStitchScreenState
                           File(_paths[index]),
                           width: 82,
                           height: 106,
+                          cacheWidth: 240,
                           fit: BoxFit.cover,
                         ),
                       ),
@@ -527,12 +543,17 @@ class _CollageAndStitchScreenState
               ),
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _paths.isEmpty || _working
-                  ? null
-                  : () => _export(saveToLibrary: false),
-              icon: const Icon(Icons.share_rounded),
-              label: const Text('Share JPG directly'),
+            Builder(
+              builder: (btnCtx) => OutlinedButton.icon(
+                onPressed: _paths.isEmpty || _working
+                    ? null
+                    : () => _export(
+                        saveToLibrary: false,
+                        shareButtonContext: btnCtx,
+                      ),
+                icon: const Icon(Icons.share_rounded),
+                label: const Text('Share JPG directly'),
+              ),
             ),
           ],
         ),

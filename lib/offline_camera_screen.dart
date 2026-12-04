@@ -400,6 +400,7 @@ class _OfflineCameraScreenState extends State<OfflineCameraScreen>
                               File(_photos.last),
                               width: 40,
                               height: 50,
+                              cacheWidth: 140,
                               fit: BoxFit.cover,
                             ),
                           ),

@@ -63,6 +63,7 @@ class _TamadAppState extends ConsumerState<TamadApp> {
   Widget build(BuildContext context) {
     final settingsAsync = ref.watch(appSettingsProvider);
     final settings = settingsAsync.value ?? const TamadAppSettings();
+    final isLoadingSettings = settingsAsync.isLoading && !settingsAsync.hasValue;
     final mustLock = settings.hasPinLock && !_unlocked;
 
     return MaterialApp(
@@ -71,7 +72,9 @@ class _TamadAppState extends ConsumerState<TamadApp> {
       themeMode: settings.themeMode,
       theme: buildTamadTheme(Brightness.light),
       darkTheme: buildTamadTheme(Brightness.dark),
-      home: mustLock
+      home: isLoadingSettings
+          ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+          : mustLock
           ? PinLockScreen(onUnlocked: () => setState(() => _unlocked = true))
           : const HomeShell(),
     );
@@ -122,12 +125,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           );
         }
       } else {
-        setState(() => _scanning = true);
-        document = await controller.scan(
-          pageLimit: pageLimit,
-          name: name,
-          paperSizeId: paperId,
-        );
+        final scanned = await ref
+            .read(scannerProvider)
+            .scan(pageLimit: pageLimit);
+        if (!mounted) return;
+        if (scanned.isNotEmpty) {
+          setState(() => _scanning = true);
+          document = await controller.importCaptured(
+            scanned,
+            name: name,
+            paperSizeId: paperId,
+          );
+        }
       }
       if (!mounted) return;
       if (document == null) {
@@ -393,7 +402,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     final mainBody = Stack(
       children: [
-        IndexedStack(index: _index, children: pages),
+        IndexedStack(
+          index: _index,
+          children: [
+            for (var i = 0; i < pages.length; i++)
+              HeroMode(enabled: _index == i, child: pages[i]),
+          ],
+        ),
         if (_scanning)
           const Positioned.fill(
             child: TamadProcessingOverlay(
@@ -712,13 +727,17 @@ class HomeScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 24),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Recent documents',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800),
+                Expanded(
+                  child: Text(
+                    'Recent documents',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w800),
+                  ),
                 ),
+                const SizedBox(width: 8),
                 Icon(
                   Icons.lock_outline_rounded,
                   size: 18,
@@ -1091,6 +1110,7 @@ class _DocumentGridCard extends StatelessWidget {
                           key: ValueKey(
                             '${document.pages.first}:${document.editRevision}',
                           ),
+                          cacheWidth: 360,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) =>
                               const Icon(Icons.description_rounded, size: 42),
@@ -1182,6 +1202,7 @@ class DocumentTile extends StatelessWidget {
                       ),
                       width: 56,
                       height: 70,
+                      cacheWidth: 180,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const SizedBox(
                         width: 56,
@@ -1405,25 +1426,36 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
     }
   }
 
+  Rect _shareOriginFor(BuildContext originContext) {
+    final box = originContext.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && !box.size.isEmpty) {
+      return box.localToGlobal(Offset.zero) & box.size;
+    }
+    final size = MediaQuery.sizeOf(context);
+    return Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
+  }
+
   Future<void> _sharePdf(
     DocumentRecord document,
     BuildContext buttonContext,
   ) async {
-    final box = buttonContext.findRenderObject() as RenderBox?;
+    final origin = _shareOriginFor(buttonContext);
     await _run(
       () => SharePlus.instance.share(
         ShareParams(
           text: 'Scanned locally with TAMAD',
           files: [XFile(document.pdfPath)],
-          sharePositionOrigin: box == null
-              ? null
-              : box.localToGlobal(Offset.zero) & box.size,
+          sharePositionOrigin: origin,
         ),
       ),
     );
   }
 
-  Future<void> _exportPagesZip(DocumentRecord document) async {
+  Future<void> _exportPagesZip(
+    DocumentRecord document,
+    BuildContext originContext,
+  ) async {
+    final origin = _shareOriginFor(originContext);
     await _run(() async {
       final zipBytes = await LocalExportAndBackupService.buildPagesZipBytes(
         document.pages,
@@ -1440,6 +1472,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
         ShareParams(
           text: '${document.name} pages (.zip)',
           files: [XFile(out.path)],
+          sharePositionOrigin: origin,
         ),
       );
     });
@@ -1628,7 +1661,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                   }
                   break;
                 case 'zip':
-                  await _exportPagesZip(document);
+                  await _exportPagesZip(document, context);
                   break;
                 case 'stitch':
                   if (!context.mounted) return;
@@ -1978,6 +2011,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                                     ),
                                     width: 80,
                                     height: 102,
+                                    cacheWidth: 240,
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) => const SizedBox(
                                       width: 80,
@@ -1998,6 +2032,7 @@ class _DocumentDetailScreenState extends ConsumerState<DocumentDetailScreen> {
                                 ),
                                 width: 80,
                                 height: 102,
+                                cacheWidth: 240,
                                 fit: BoxFit.cover,
                                 errorBuilder: (_, _, _) => const SizedBox(
                                   width: 80,

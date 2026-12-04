@@ -103,9 +103,10 @@ class _OcrStudioScreenState extends ConsumerState<OcrStudioScreen> {
     String label,
   ) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
+    final size = MediaQuery.sizeOf(context);
+    final origin = (box != null && box.hasSize && !box.size.isEmpty)
+        ? box.localToGlobal(Offset.zero) & box.size
+        : Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     try {
       final tmp = await getTemporaryDirectory();
       final file = File(path.join(tmp.path, 'tamad_$fileName'));

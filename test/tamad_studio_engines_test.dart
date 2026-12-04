@@ -280,4 +280,47 @@ void main() {
     expect(restoredDocs.single.name, 'Combined');
     expect(await File(restoredDocs.single.pdfPath).exists(), isTrue);
   });
+
+  test('DocumentRepository re-roots paths after iOS sandbox container UUID move', () async {
+    SharedPreferences.setMockInitialValues({});
+    final oldContainer = await Directory.systemTemp.createTemp('tamad_ios_old_');
+    final newContainer = await Directory.systemTemp.createTemp('tamad_ios_new_');
+    addTearDown(() async {
+      if (await oldContainer.exists()) await oldContainer.delete(recursive: true);
+      if (await newContainer.exists()) await newContainer.delete(recursive: true);
+    });
+
+    final oldRepo = DocumentRepository(documentsDirectory: () async => oldContainer);
+    final doc = await oldRepo.importFileStream(
+      'Contract.png',
+      Stream.value(_makeSyntheticDocumentPng(width: 90, height: 120)),
+    );
+    await oldRepo.save([doc]);
+    await oldRepo.close();
+
+    // Simulate iOS changing the sandbox container UUID while keeping Documents/TAMAD intact.
+    final oldTamad = Directory(path.join(oldContainer.path, 'TAMAD'));
+    final newTamad = Directory(path.join(newContainer.path, 'TAMAD'));
+    await newTamad.create(recursive: true);
+    await for (final entity in oldTamad.list(recursive: true)) {
+      final rel = path.relative(entity.path, from: oldTamad.path);
+      final targetPath = path.join(newTamad.path, rel);
+      if (entity is Directory) {
+        await Directory(targetPath).create(recursive: true);
+      } else if (entity is File) {
+        await File(targetPath).parent.create(recursive: true);
+        await entity.copy(targetPath);
+      }
+    }
+    await oldContainer.delete(recursive: true);
+
+    final newRepo = DocumentRepository(documentsDirectory: () async => newContainer);
+    addTearDown(newRepo.close);
+    final loaded = await newRepo.load();
+    expect(loaded.length, 1);
+    expect(loaded.single.name, 'Contract');
+    expect(loaded.single.pdfPath, startsWith(newTamad.path));
+    expect(loaded.single.pages.single, startsWith(newTamad.path));
+    expect(await File(loaded.single.pdfPath).exists(), isTrue);
+  });
 }

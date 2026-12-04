@@ -5,7 +5,7 @@ TAMAD v2.0 is a working local-first Flutter document studio, not a UI-only proto
 ## Verified in the current source
 
 - Flutter static analysis passes with no findings.
-- The local suite passes 32 widget, repository, imaging, PDF, OCR-export, responsive-layout, migration, and backup tests.
+- The local suite passes 34 widget, repository, imaging, PDF, OCR-export, responsive-layout, iOS container-relocation, migration, and backup tests.
 - Compact 320×640 phones, 744×1133 tablets, 1024×768 landscape layouts, 1.3× text scaling, and reduced-motion processing states are covered by widget tests.
 - Android release manifests remove internet, network-state, and audio permissions. Debug/profile internet access is retained only for Flutter development tooling.
 - CI dependency guards reject known cloud, advertising, billing, telemetry, and commercial OCR packages.

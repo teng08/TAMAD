@@ -255,4 +255,64 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'opening a document from Home with Library mounted in IndexedStack has no duplicate Hero error',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final dir = (await tester.runAsync(
+        () => Directory.systemTemp.createTemp('tamad_hero_ui_'),
+      ))!;
+      final repo = DocumentRepository(documentsDirectory: () async => dir);
+      final sampleImg = img.Image(width: 80, height: 110);
+      img.fill(sampleImg, color: img.ColorRgb8(240, 240, 240));
+      await tester.runAsync(() async {
+        final doc = await repo.importFileStream(
+          'Invoice.png',
+          Stream.value(img.encodePng(sampleImg)),
+        );
+        await repo.save([doc]);
+      });
+      final container = ProviderContainer(
+        overrides: [repositoryProvider.overrideWithValue(repo)],
+      );
+      addTearDown(() async {
+        container.dispose();
+        await repo.close();
+        if (!Platform.isWindows && await dir.exists()) {
+          await dir.delete(recursive: true);
+        }
+      });
+      await tester.runAsync(() => container.read(documentsProvider.future));
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const TamadApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Invoice'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Invoice'), findsOneWidget);
+
+      await tester.tap(find.text('Invoice'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open PDF'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      imageCache.clear();
+      imageCache.clearLiveImages();
+    },
+  );
 }

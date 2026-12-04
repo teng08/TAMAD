@@ -224,9 +224,9 @@ ThemeData buildTamadTheme(Brightness brightness) {
     extensions: [palette],
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {
+        // Omit iOS/macOS so Flutter keeps the native interactive Cupertino
+        // edge-swipe back transition on iPhone and iPad.
         TargetPlatform.android: TamadPageTransitionsBuilder(),
-        TargetPlatform.iOS: TamadPageTransitionsBuilder(),
-        TargetPlatform.macOS: TamadPageTransitionsBuilder(),
         TargetPlatform.windows: TamadPageTransitionsBuilder(),
         TargetPlatform.linux: TamadPageTransitionsBuilder(),
       },

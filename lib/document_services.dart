@@ -187,14 +187,42 @@ class DocumentRepository {
     }
   }();
 
+  static String _reRootTamadPath(String storedPath, String tamadRoot) {
+    if (File(storedPath).existsSync()) return storedPath;
+    final normalized = storedPath.replaceAll('\\', '/');
+    const marker = '/TAMAD/';
+    final markerIndex = normalized.lastIndexOf(marker);
+    if (markerIndex < 0) return storedPath;
+    final tail = normalized.substring(markerIndex + marker.length);
+    final segments = tail
+        .split('/')
+        .where((segment) => segment.isNotEmpty && segment != '.' && segment != '..')
+        .toList();
+    if (segments.isEmpty) return storedPath;
+    final candidate = path.joinAll([tamadRoot, ...segments]);
+    return File(candidate).existsSync() ? candidate : storedPath;
+  }
+
   Future<List<DocumentRecord>> load() async {
     await _migrateLegacyLibrary();
+    final root = await _documentsDirectory();
+    final tamadRoot = path.join(root.path, 'TAMAD');
     final records = <DocumentRecord>[];
+    var reRootedAny = false;
     for (final payload in await (await _database()).allPayloads()) {
       try {
-        final item = DocumentRecord.fromJson(
+        var item = DocumentRecord.fromJson(
           Map<String, dynamic>.from(jsonDecode(payload) as Map),
         );
+        final resolvedPdf = _reRootTamadPath(item.pdfPath, tamadRoot);
+        final resolvedPages = item.pages
+            .map((page) => _reRootTamadPath(page, tamadRoot))
+            .toList();
+        if (resolvedPdf != item.pdfPath ||
+            !_listEquals(resolvedPages, item.pages)) {
+          item = item.copyWith(pdfPath: resolvedPdf, pages: resolvedPages);
+          reRootedAny = true;
+        }
         if (File(item.pdfPath).existsSync() &&
             item.pages.every((page) => File(page).existsSync())) {
           records.add(item);
@@ -202,7 +230,18 @@ class DocumentRepository {
       } catch (_) {}
     }
     records.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (reRootedAny) {
+      await (await _database()).replaceRecords(records);
+    }
     return records;
+  }
+
+  static bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 
   Future<void> save(List<DocumentRecord> records) async {
@@ -292,16 +331,19 @@ class DocumentRepository {
         if (preserveFormat) {
           await source.copy(destination);
         } else {
-          final decoded = image_lib.decodeImage(await source.readAsBytes());
-          if (decoded == null) {
+          final rawBytes = await source.readAsBytes();
+          final encoded = await Isolate.run(() {
+            final decoded = image_lib.decodeImage(rawBytes);
+            return decoded == null
+                ? null
+                : image_lib.encodeJpg(decoded, quality: 92);
+          });
+          if (encoded == null) {
             throw const FormatException(
               'This photo format could not be imported. Choose a JPG or PNG instead.',
             );
           }
-          await File(destination).writeAsBytes(
-            image_lib.encodeJpg(decoded, quality: 92),
-            flush: true,
-          );
+          await File(destination).writeAsBytes(encoded, flush: true);
         }
         storedPages.add(destination);
       }

@@ -309,9 +309,10 @@ class _PrivacyAndBackupScreenState
 
   Future<void> _exportBackup(BuildContext buttonContext) async {
     final box = buttonContext.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
+    final size = MediaQuery.sizeOf(context);
+    final origin = (box != null && box.hasSize && !box.size.isEmpty)
+        ? box.localToGlobal(Offset.zero) & box.size
+        : Rect.fromLTWH(size.width / 2, size.height / 2, 1, 1);
     setState(() => _working = true);
     try {
       final zipFile = await ref

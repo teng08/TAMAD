@@ -120,17 +120,44 @@ class AppSettingsController extends AsyncNotifier<TamadAppSettings> {
     };
     final rawSigs = prefs.getString(_signaturesKey);
     final signatures = <SavedSignature>[];
+    var migratedSigs = false;
     if (rawSigs != null && rawSigs.isNotEmpty) {
+      Directory? docsRoot;
       try {
         for (final item in jsonDecode(rawSigs) as List) {
-          final sig = SavedSignature.fromJson(
+          var sig = SavedSignature.fromJson(
             Map<String, dynamic>.from(item as Map),
           );
+          if (!File(sig.filePath).existsSync()) {
+            try {
+              docsRoot ??= await getApplicationDocumentsDirectory();
+              final relocated = path.join(
+                docsRoot.path,
+                'TAMAD_signatures',
+                path.basename(sig.filePath),
+              );
+              if (File(relocated).existsSync()) {
+                sig = SavedSignature(
+                  id: sig.id,
+                  label: sig.label,
+                  filePath: relocated,
+                  createdAt: sig.createdAt,
+                );
+                migratedSigs = true;
+              }
+            } catch (_) {}
+          }
           if (File(sig.filePath).existsSync()) {
             signatures.add(sig);
           }
         }
       } catch (_) {}
+      if (migratedSigs) {
+        await prefs.setString(
+          _signaturesKey,
+          jsonEncode(signatures.map((s) => s.toJson()).toList()),
+        );
+      }
     }
     return TamadAppSettings(
       themeMode: themeMode,

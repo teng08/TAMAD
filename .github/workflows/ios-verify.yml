@@ -7,9 +7,14 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: ios-verify-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios:
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -85,15 +90,17 @@ jobs:
           print(selected['udid'])
           PY
           )
+          xcrun simctl shutdown all || true
           xcrun simctl boot "$DEVICE_ID"
           xcrun simctl bootstatus "$DEVICE_ID" -b
           xcrun simctl install "$DEVICE_ID" build/ios/iphonesimulator/Runner.app
           LAUNCH_OUTPUT=$(xcrun simctl launch "$DEVICE_ID" com.tamad.tamad)
           echo "$LAUNCH_OUTPUT"
           APP_PID=${LAUNCH_OUTPUT##*: }
-          sleep 60
+          sleep 15
           kill -0 "$APP_PID"
           xcrun simctl io "$DEVICE_ID" screenshot ipad-simulator.png
+          xcrun simctl terminate "$DEVICE_ID" com.tamad.tamad || true
           flutter test integration_test/offline_ocr_test.dart -d "$DEVICE_ID"
       - name: Save iPad screenshot
         if: always()

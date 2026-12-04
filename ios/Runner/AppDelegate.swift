@@ -106,35 +106,37 @@ import VisionKit
           let count = min(document.pageCount, max(1, maxPages))
           var paths: [String] = []
           for i in 0..<count {
-            guard let page = document.page(at: i) else { continue }
-            let rawBounds = page.bounds(for: .cropBox)
-            let normalizedRotation = ((page.rotation % 360) + 360) % 360
-            let isRotated90 = normalizedRotation == 90 || normalizedRotation == 270
-            let pageWidth = max(1, isRotated90 ? rawBounds.height : rawBounds.width)
-            let pageHeight = max(1, isRotated90 ? rawBounds.width : rawBounds.height)
-            let fitScale = min(2.0, min(2400.0 / pageWidth, 3400.0 / pageHeight))
-            let targetSize = CGSize(
-              width: max(300, (pageWidth * fitScale).rounded()),
-              height: max(300, (pageHeight * fitScale).rounded())
-            )
-            let renderedPage = page.thumbnail(of: targetSize, for: .cropBox)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1.0
-            format.opaque = true
-            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
-            let image = renderer.image { ctx in
-              UIColor.white.setFill()
-              ctx.fill(CGRect(origin: .zero, size: targetSize))
-              let drawW = renderedPage.size.width
-              let drawH = renderedPage.size.height
-              let originX = (targetSize.width - drawW) / 2.0
-              let originY = (targetSize.height - drawH) / 2.0
-              renderedPage.draw(in: CGRect(x: originX, y: originY, width: drawW, height: drawH))
-            }
-            if let data = image.jpegData(compressionQuality: 0.9) {
-              let outURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", i + 1))
-              try data.write(to: outURL, options: .atomic)
-              paths.append(outURL.path)
+            try autoreleasepool {
+              guard let page = document.page(at: i) else { return }
+              let rawBounds = page.bounds(for: .cropBox)
+              let normalizedRotation = ((page.rotation % 360) + 360) % 360
+              let isRotated90 = normalizedRotation == 90 || normalizedRotation == 270
+              let pageWidth = max(1, isRotated90 ? rawBounds.height : rawBounds.width)
+              let pageHeight = max(1, isRotated90 ? rawBounds.width : rawBounds.height)
+              let fitScale = min(2.0, min(2400.0 / pageWidth, 3400.0 / pageHeight))
+              let targetSize = CGSize(
+                width: max(300, (pageWidth * fitScale).rounded()),
+                height: max(300, (pageHeight * fitScale).rounded())
+              )
+              let renderedPage = page.thumbnail(of: targetSize, for: .cropBox)
+              let format = UIGraphicsImageRendererFormat()
+              format.scale = 1.0
+              format.opaque = true
+              let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+              let image = renderer.image { ctx in
+                UIColor.white.setFill()
+                ctx.fill(CGRect(origin: .zero, size: targetSize))
+                let drawW = renderedPage.size.width
+                let drawH = renderedPage.size.height
+                let originX = (targetSize.width - drawW) / 2.0
+                let originY = (targetSize.height - drawH) / 2.0
+                renderedPage.draw(in: CGRect(x: originX, y: originY, width: drawW, height: drawH))
+              }
+              if let data = image.jpegData(compressionQuality: 0.9) {
+                let outURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", i + 1))
+                try data.write(to: outURL, options: .atomic)
+                paths.append(outURL.path)
+              }
             }
           }
           DispatchQueue.main.async { result(paths) }
@@ -187,6 +189,7 @@ private final class NativeDocumentScanner: NSObject, VNDocumentCameraViewControl
       let controller = VNDocumentCameraViewController()
       controller.delegate = self
       controller.modalPresentationStyle = .fullScreen
+      controller.isModalInPresentation = true
       self.pendingResult = result
       presenter.present(controller, animated: true)
       #endif
@@ -213,7 +216,7 @@ private final class NativeDocumentScanner: NSObject, VNDocumentCameraViewControl
     _ controller: VNDocumentCameraViewController,
     didFinishWith scan: VNDocumentCameraScan
   ) {
-    let images: [UIImage] = (0..<scan.pageCount).map { scan.imageOfPage(at: $0) }
+    let pageCount = scan.pageCount
     let callback = pendingResult
     pendingResult = nil
     controller.dismiss(animated: true) {
@@ -223,18 +226,21 @@ private final class NativeDocumentScanner: NSObject, VNDocumentCameraViewControl
         do {
           try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
           var paths: [String] = []
-          paths.reserveCapacity(images.count)
-          for (index, image) in images.enumerated() {
-            guard let data = image.jpegData(compressionQuality: 0.92) else {
-              throw NSError(
-                domain: "com.tamad.tamad.scanner",
-                code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "Could not encode scanned page \(index + 1)."]
-              )
+          paths.reserveCapacity(pageCount)
+          for index in 0..<pageCount {
+            try autoreleasepool {
+              let image = scan.imageOfPage(at: index)
+              guard let data = image.jpegData(compressionQuality: 0.92) else {
+                throw NSError(
+                  domain: "com.tamad.tamad.scanner",
+                  code: 1,
+                  userInfo: [NSLocalizedDescriptionKey: "Could not encode scanned page \(index + 1)."]
+                )
+              }
+              let fileURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", index + 1))
+              try data.write(to: fileURL, options: .atomic)
+              paths.append(fileURL.path)
             }
-            let fileURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", index + 1))
-            try data.write(to: fileURL, options: .atomic)
-            paths.append(fileURL.path)
           }
           DispatchQueue.main.async {
             callback?(paths)
