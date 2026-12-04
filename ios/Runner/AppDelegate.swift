@@ -1,4 +1,5 @@
 import Flutter
+import PDFKit
 import UIKit
 import Vision
 import VisionKit
@@ -7,6 +8,7 @@ import VisionKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var ocrChannel: FlutterMethodChannel?
   private var scannerChannel: FlutterMethodChannel?
+  private var pdfRenderChannel: FlutterMethodChannel?
   private lazy var documentScanner = NativeDocumentScanner()
 
   override func application(
@@ -70,6 +72,78 @@ import VisionKit
         return
       }
       self.documentScanner.startScan(result: result)
+    }
+
+    let pdfRender = FlutterMethodChannel(
+      name: "com.tamad.tamad/pdf_render",
+      binaryMessenger: messenger
+    )
+    pdfRenderChannel = pdfRender
+    pdfRender.setMethodCallHandler { call, result in
+      guard call.method == "renderPages" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let arguments = call.arguments as? [String: Any],
+            let pdfPath = arguments["pdfPath"] as? String,
+            FileManager.default.fileExists(atPath: pdfPath) else {
+        result(FlutterError(code: "invalid_pdf", message: "PDF file is missing.", details: nil))
+        return
+      }
+      let maxPages = (arguments["maxPages"] as? Int) ?? 30
+      DispatchQueue.global(qos: .userInitiated).async {
+        let url = URL(fileURLWithPath: pdfPath)
+        guard let document = PDFDocument(url: url) else {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "render_failed", message: "Could not open PDF document.", details: nil))
+          }
+          return
+        }
+        let batchDir = FileManager.default.temporaryDirectory
+          .appendingPathComponent("tamad-pdf-\(UUID().uuidString)", isDirectory: true)
+        do {
+          try FileManager.default.createDirectory(at: batchDir, withIntermediateDirectories: true)
+          let count = min(document.pageCount, max(1, maxPages))
+          var paths: [String] = []
+          for i in 0..<count {
+            guard let page = document.page(at: i) else { continue }
+            let rawBounds = page.bounds(for: .cropBox)
+            let normalizedRotation = ((page.rotation % 360) + 360) % 360
+            let isRotated90 = normalizedRotation == 90 || normalizedRotation == 270
+            let pageWidth = max(1, isRotated90 ? rawBounds.height : rawBounds.width)
+            let pageHeight = max(1, isRotated90 ? rawBounds.width : rawBounds.height)
+            let fitScale = min(2.0, min(2400.0 / pageWidth, 3400.0 / pageHeight))
+            let targetSize = CGSize(
+              width: max(300, (pageWidth * fitScale).rounded()),
+              height: max(300, (pageHeight * fitScale).rounded())
+            )
+            let renderedPage = page.thumbnail(of: targetSize, for: .cropBox)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1.0
+            format.opaque = true
+            let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)
+            let image = renderer.image { ctx in
+              UIColor.white.setFill()
+              ctx.fill(CGRect(origin: .zero, size: targetSize))
+              let drawW = renderedPage.size.width
+              let drawH = renderedPage.size.height
+              let originX = (targetSize.width - drawW) / 2.0
+              let originY = (targetSize.height - drawH) / 2.0
+              renderedPage.draw(in: CGRect(x: originX, y: originY, width: drawW, height: drawH))
+            }
+            if let data = image.jpegData(compressionQuality: 0.9) {
+              let outURL = batchDir.appendingPathComponent(String(format: "page_%03d.jpg", i + 1))
+              try data.write(to: outURL, options: .atomic)
+              paths.append(outURL.path)
+            }
+          }
+          DispatchQueue.main.async { result(paths) }
+        } catch {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "render_failed", message: error.localizedDescription, details: nil))
+          }
+        }
+      }
     }
   }
 }

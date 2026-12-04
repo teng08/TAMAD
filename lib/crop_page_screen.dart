@@ -4,10 +4,13 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'document_services.dart';
+import 'core/imaging/image_engine.dart';
+import 'core/theme/tamad_theme.dart';
 
-enum _CropDrag { topLeft, topRight, bottomLeft, bottomRight, move }
+enum _QuadHandle { topLeft, topRight, bottomRight, bottomLeft }
 
+/// 4-corner perspective crop editor with real Sobel document boundary auto-detection,
+/// convexity validation, and a live magnified corner loupe while dragging.
 class CropPageScreen extends StatefulWidget {
   const CropPageScreen({required this.pagePath, super.key});
 
@@ -18,28 +21,42 @@ class CropPageScreen extends StatefulWidget {
 }
 
 class _CropPageScreenState extends State<CropPageScreen> {
-  static const _minimumSpan = 0.05;
-  Rect _bounds = const Rect.fromLTRB(0.06, 0.06, 0.94, 0.94);
+  PerspectiveQuad _quad = PerspectiveQuad.insetDefault;
   Size? _imageSize;
+  ui.Image? _decodedUiImage;
   String? _error;
-  _CropDrag? _drag;
+  _QuadHandle? _activeHandle;
+  bool _detecting = false;
+  double? _confidence;
 
   @override
   void initState() {
     super.initState();
-    _loadImageSize();
+    _loadImage();
   }
 
-  Future<void> _loadImageSize() async {
+  @override
+  void dispose() {
+    _decodedUiImage?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadImage() async {
     try {
       final bytes = await File(widget.pagePath).readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final image = frame.image;
-      final size = Size(image.width.toDouble(), image.height.toDouble());
-      image.dispose();
       codec.dispose();
-      if (mounted) setState(() => _imageSize = size);
+      final size = Size(image.width.toDouble(), image.height.toDouble());
+      if (!mounted) {
+        image.dispose();
+        return;
+      }
+      setState(() {
+        _decodedUiImage = image;
+        _imageSize = size;
+      });
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'This page could not be opened for cropping.');
@@ -47,85 +64,142 @@ class _CropPageScreenState extends State<CropPageScreen> {
     }
   }
 
-  void _startDrag(Offset point, Size size) {
-    final crop = Rect.fromLTRB(
-      _bounds.left * size.width,
-      _bounds.top * size.height,
-      _bounds.right * size.width,
-      _bounds.bottom * size.height,
-    );
-    final corners = <_CropDrag, Offset>{
-      _CropDrag.topLeft: crop.topLeft,
-      _CropDrag.topRight: crop.topRight,
-      _CropDrag.bottomLeft: crop.bottomLeft,
-      _CropDrag.bottomRight: crop.bottomRight,
+  Future<void> _autoDetect() async {
+    if (_detecting) return;
+    setState(() => _detecting = true);
+    try {
+      final bytes = await File(widget.pagePath).readAsBytes();
+      final detected = await TamadImageEngine.detectDocumentBoundary(bytes);
+      if (!mounted) return;
+      setState(() {
+        _quad = detected.quad;
+        _confidence = detected.confidence;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            detected.confidence >= 0.45
+                ? 'Detected document edges (${(detected.confidence * 100).round()}% confidence).'
+                : 'Low edge contrast — adjust the 4 corners manually.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not auto-detect edges: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _detecting = false);
+    }
+  }
+
+  void _startDrag(Offset local, Size size) {
+    final pts = <_QuadHandle, Offset>{
+      _QuadHandle.topLeft: Offset(
+        _quad.topLeft.x * size.width,
+        _quad.topLeft.y * size.height,
+      ),
+      _QuadHandle.topRight: Offset(
+        _quad.topRight.x * size.width,
+        _quad.topRight.y * size.height,
+      ),
+      _QuadHandle.bottomRight: Offset(
+        _quad.bottomRight.x * size.width,
+        _quad.bottomRight.y * size.height,
+      ),
+      _QuadHandle.bottomLeft: Offset(
+        _quad.bottomLeft.x * size.width,
+        _quad.bottomLeft.y * size.height,
+      ),
     };
-    final closest = corners.entries.reduce(
+    final closest = pts.entries.reduce(
       (a, b) =>
-          (a.value - point).distance <= (b.value - point).distance ? a : b,
+          (a.value - local).distance <= (b.value - local).distance ? a : b,
     );
-    _drag = crop.contains(point) && (closest.value - point).distance > 32
-        ? _CropDrag.move
-        : closest.key;
+    setState(() => _activeHandle = closest.key);
   }
 
   void _updateDrag(DragUpdateDetails details, Size size) {
-    final drag = _drag;
-    if (drag == null) return;
-    final x = (details.localPosition.dx / size.width).clamp(0.0, 1.0);
-    final y = (details.localPosition.dy / size.height).clamp(0.0, 1.0);
-    final current = _bounds;
-    setState(() {
-      _bounds = switch (drag) {
-        _CropDrag.topLeft => Rect.fromLTRB(
-          math.min(x, current.right - _minimumSpan),
-          math.min(y, current.bottom - _minimumSpan),
-          current.right,
-          current.bottom,
-        ),
-        _CropDrag.topRight => Rect.fromLTRB(
-          current.left,
-          math.min(y, current.bottom - _minimumSpan),
-          math.max(x, current.left + _minimumSpan),
-          current.bottom,
-        ),
-        _CropDrag.bottomLeft => Rect.fromLTRB(
-          math.min(x, current.right - _minimumSpan),
-          current.top,
-          current.right,
-          math.max(y, current.top + _minimumSpan),
-        ),
-        _CropDrag.bottomRight => Rect.fromLTRB(
-          current.left,
-          current.top,
-          math.max(x, current.left + _minimumSpan),
-          math.max(y, current.top + _minimumSpan),
-        ),
-        _CropDrag.move => _moveCrop(
-          current,
-          details.delta.dx / size.width,
-          details.delta.dy / size.height,
-        ),
-      };
-    });
+    final handle = _activeHandle;
+    if (handle == null) return;
+    final nx = (details.localPosition.dx / size.width).clamp(0.0, 1.0);
+    final ny = (details.localPosition.dy / size.height).clamp(0.0, 1.0);
+    final pt = QuadPoint(nx, ny);
+    final candidate = switch (handle) {
+      _QuadHandle.topLeft => PerspectiveQuad(
+        topLeft: pt,
+        topRight: _quad.topRight,
+        bottomRight: _quad.bottomRight,
+        bottomLeft: _quad.bottomLeft,
+      ),
+      _QuadHandle.topRight => PerspectiveQuad(
+        topLeft: _quad.topLeft,
+        topRight: pt,
+        bottomRight: _quad.bottomRight,
+        bottomLeft: _quad.bottomLeft,
+      ),
+      _QuadHandle.bottomRight => PerspectiveQuad(
+        topLeft: _quad.topLeft,
+        topRight: _quad.topRight,
+        bottomRight: pt,
+        bottomLeft: _quad.bottomLeft,
+      ),
+      _QuadHandle.bottomLeft => PerspectiveQuad(
+        topLeft: _quad.topLeft,
+        topRight: _quad.topRight,
+        bottomRight: _quad.bottomRight,
+        bottomLeft: pt,
+      ),
+    };
+    if (candidate.isValidConvex) {
+      setState(() => _quad = candidate);
+    }
   }
 
-  Rect _moveCrop(Rect current, double dx, double dy) {
-    final left = (current.left + dx).clamp(0.0, 1.0 - current.width);
-    final top = (current.top + dy).clamp(0.0, 1.0 - current.height);
-    return Rect.fromLTWH(left, top, current.width, current.height);
-  }
+  QuadPoint? get _activePoint => switch (_activeHandle) {
+    _QuadHandle.topLeft => _quad.topLeft,
+    _QuadHandle.topRight => _quad.topRight,
+    _QuadHandle.bottomRight => _quad.bottomRight,
+    _QuadHandle.bottomLeft => _quad.bottomLeft,
+    null => null,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.tamad;
+    final activePt = _activePoint;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Crop page')),
+      appBar: AppBar(
+        title: const Text('Crop & straighten'),
+        actions: [
+          TextButton.icon(
+            onPressed: _imageSize == null || _detecting ? null : _autoDetect,
+            icon: _detecting
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.auto_fix_high_rounded, size: 18),
+            label: const Text('Auto detect'),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 12),
-              child: Text('Drag the corners to choose the part to keep.'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+              child: Text(
+                _confidence != null
+                    ? 'Drag the corners to choose the part to keep. (${(_confidence! * 100).round()}% auto-fit)'
+                    : 'Drag the corners to choose the part to keep.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: palette.secondaryText, fontSize: 13),
+              ),
             ),
             Expanded(
               child: Padding(
@@ -153,9 +227,12 @@ class _CropPageScreenState extends State<CropPageScreen> {
                                     _startDrag(details.localPosition, size),
                                 onPanUpdate: (details) =>
                                     _updateDrag(details, size),
-                                onPanEnd: (_) => _drag = null,
-                                onPanCancel: () => _drag = null,
+                                onPanEnd: (_) =>
+                                    setState(() => _activeHandle = null),
+                                onPanCancel: () =>
+                                    setState(() => _activeHandle = null),
                                 child: Stack(
+                                  clipBehavior: Clip.none,
                                   fit: StackFit.expand,
                                   children: [
                                     Image.file(
@@ -163,8 +240,48 @@ class _CropPageScreenState extends State<CropPageScreen> {
                                       fit: BoxFit.fill,
                                     ),
                                     CustomPaint(
-                                      painter: _CropOverlayPainter(_bounds),
+                                      painter: _PerspectiveOverlayPainter(
+                                        _quad,
+                                        accent: palette.accent,
+                                        active: _activeHandle,
+                                      ),
                                     ),
+                                    if (activePt != null &&
+                                        _decodedUiImage != null)
+                                      Positioned(
+                                        left: (activePt.x * size.width - 48)
+                                            .clamp(0.0, math.max(0.0, size.width - 96)),
+                                        top: (activePt.y * size.height - 118)
+                                            .clamp(0.0, math.max(0.0, size.height - 96)),
+                                        child: IgnorePointer(
+                                          child: Container(
+                                            width: 96,
+                                            height: 96,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: palette.accent,
+                                                width: 3,
+                                              ),
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color: Colors.black45,
+                                                  blurRadius: 12,
+                                                ),
+                                              ],
+                                            ),
+                                            child: ClipOval(
+                                              child: CustomPaint(
+                                                painter: _CornerLoupePainter(
+                                                  image: _decodedUiImage!,
+                                                  normalizedPoint: activePt,
+                                                  accent: palette.accent,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -174,14 +291,27 @@ class _CropPageScreenState extends State<CropPageScreen> {
                       ),
               ),
             ),
-            TextButton.icon(
-              onPressed: _imageSize == null
-                  ? null
-                  : () => setState(
-                      () => _bounds = const Rect.fromLTRB(0, 0, 1, 1),
-                    ),
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Select full page'),
+            Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: _imageSize == null
+                      ? null
+                      : () => setState(() => _quad = PerspectiveQuad.full),
+                  icon: const Icon(Icons.crop_free_rounded),
+                  label: const Text('Select full page'),
+                ),
+                TextButton.icon(
+                  onPressed: _imageSize == null
+                      ? null
+                      : () => setState(
+                          () => _quad = PerspectiveQuad.insetDefault,
+                        ),
+                  icon: const Icon(Icons.restart_alt_rounded),
+                  label: const Text('Reset corners'),
+                ),
+              ],
             ),
           ],
         ),
@@ -192,14 +322,7 @@ class _CropPageScreenState extends State<CropPageScreen> {
           child: FilledButton.icon(
             onPressed: _imageSize == null
                 ? null
-                : () => Navigator.of(context).pop(
-                    CropBounds(
-                      _bounds.left,
-                      _bounds.top,
-                      _bounds.right,
-                      _bounds.bottom,
-                    ),
-                  ),
+                : () => Navigator.of(context).pop(_quad),
             icon: const Icon(Icons.crop_rounded),
             label: const Text('Save crop'),
           ),
@@ -209,56 +332,145 @@ class _CropPageScreenState extends State<CropPageScreen> {
   }
 }
 
-class _CropOverlayPainter extends CustomPainter {
-  const _CropOverlayPainter(this.bounds);
+class _PerspectiveOverlayPainter extends CustomPainter {
+  const _PerspectiveOverlayPainter(
+    this.quad, {
+    required this.accent,
+    required this.active,
+  });
 
-  final Rect bounds;
+  final PerspectiveQuad quad;
+  final Color accent;
+  final _QuadHandle? active;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Rect.fromLTRB(
-      bounds.left * size.width,
-      bounds.top * size.height,
-      bounds.right * size.width,
-      bounds.bottom * size.height,
+    final tl = Offset(quad.topLeft.x * size.width, quad.topLeft.y * size.height);
+    final tr = Offset(
+      quad.topRight.x * size.width,
+      quad.topRight.y * size.height,
     );
-    final shade = Paint()..color = Colors.black.withValues(alpha: 0.48);
-    canvas.drawRect(Rect.fromLTRB(0, 0, size.width, rect.top), shade);
-    canvas.drawRect(
-      Rect.fromLTRB(0, rect.bottom, size.width, size.height),
-      shade,
+    final br = Offset(
+      quad.bottomRight.x * size.width,
+      quad.bottomRight.y * size.height,
     );
-    canvas.drawRect(Rect.fromLTRB(0, rect.top, rect.left, rect.bottom), shade);
-    canvas.drawRect(
-      Rect.fromLTRB(rect.right, rect.top, size.width, rect.bottom),
-      shade,
+    final bl = Offset(
+      quad.bottomLeft.x * size.width,
+      quad.bottomLeft.y * size.height,
     );
-    canvas.drawRect(
-      rect,
+
+    final quadPath = Path()
+      ..moveTo(tl.dx, tl.dy)
+      ..lineTo(tr.dx, tr.dy)
+      ..lineTo(br.dx, br.dy)
+      ..lineTo(bl.dx, bl.dy)
+      ..close();
+
+    // Shade everything outside the 4-corner polygon using evenOdd fill rule.
+    final outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addPath(quadPath, Offset.zero);
+    canvas.drawPath(
+      outside,
+      Paint()..color = Colors.black.withValues(alpha: 0.50),
+    );
+
+    // Subtle 3x3 alignment grid inside the quad.
+    final gridPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    for (final t in const [1 / 3, 2 / 3]) {
+      final top = Offset.lerp(tl, tr, t)!;
+      final bot = Offset.lerp(bl, br, t)!;
+      final left = Offset.lerp(tl, bl, t)!;
+      final right = Offset.lerp(tr, br, t)!;
+      canvas.drawLine(top, bot, gridPaint);
+      canvas.drawLine(left, right, gridPaint);
+    }
+
+    canvas.drawPath(
+      quadPath,
       Paint()
-        ..color = Colors.white
+        ..color = accent
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+        ..strokeWidth = 2.5,
     );
-    for (final point in [
-      rect.topLeft,
-      rect.topRight,
-      rect.bottomLeft,
-      rect.bottomRight,
-    ]) {
-      canvas.drawCircle(point, 8, Paint()..color = Colors.white);
+
+    final handles = [
+      (_QuadHandle.topLeft, tl),
+      (_QuadHandle.topRight, tr),
+      (_QuadHandle.bottomRight, br),
+      (_QuadHandle.bottomLeft, bl),
+    ];
+    for (final (id, pt) in handles) {
+      final isSelected = id == active;
+      final r = isSelected ? 12.0 : 9.0;
+      canvas.drawCircle(pt, r, Paint()..color = Colors.white);
       canvas.drawCircle(
-        point,
-        8,
+        pt,
+        r,
         Paint()
-          ..color = Colors.teal.shade800
+          ..color = accent
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2,
+          ..strokeWidth = isSelected ? 3.5 : 2.5,
       );
     }
   }
 
   @override
-  bool shouldRepaint(_CropOverlayPainter oldDelegate) =>
-      oldDelegate.bounds != bounds;
+  bool shouldRepaint(_PerspectiveOverlayPainter oldDelegate) =>
+      oldDelegate.quad != quad || oldDelegate.active != active;
+}
+
+class _CornerLoupePainter extends CustomPainter {
+  const _CornerLoupePainter({
+    required this.image,
+    required this.normalizedPoint,
+    required this.accent,
+  });
+
+  final ui.Image image;
+  final QuadPoint normalizedPoint;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = normalizedPoint.x * image.width;
+    final cy = normalizedPoint.y * image.height;
+    final sampleRadius = math.max(24.0, math.min(image.width, image.height) * 0.08);
+    final src = Rect.fromCenter(
+      center: Offset(cx, cy),
+      width: sampleRadius * 2,
+      height: sampleRadius * 2,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()..color = const Color(0xFF101118),
+    );
+    canvas.drawImageRect(
+      image,
+      src,
+      Offset.zero & size,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final cross = Paint()
+      ..color = accent
+      ..strokeWidth = 1.6;
+    canvas.drawLine(
+      Offset(size.width / 2, 0),
+      Offset(size.width / 2, size.height),
+      cross,
+    );
+    canvas.drawLine(
+      Offset(0, size.height / 2),
+      Offset(size.width, size.height / 2),
+      cross,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CornerLoupePainter oldDelegate) =>
+      oldDelegate.normalizedPoint.x != normalizedPoint.x ||
+      oldDelegate.normalizedPoint.y != normalizedPoint.y;
 }
